@@ -24,11 +24,16 @@ jobs:
       - name: Run native PostgreSQL
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-16 prometheus prometheus-alertmanager
+          sudo apt-get install -y --no-install-recommends postgresql-16 prometheus prometheus-alertmanager
           pg_bin=/usr/lib/postgresql/16/bin
           pg_data="$RUNNER_TEMP/healing-pg"
+          echo "$pg_bin" >> "$GITHUB_PATH"
           "$pg_bin/initdb" -D "$pg_data" -U healing --auth=trust
-          "$pg_bin/pg_ctl" -D "$pg_data" -l "$RUNNER_TEMP/healing-pg.log" -o "-h 127.0.0.1 -p 55432" start
+          if ! "$pg_bin/pg_ctl" -D "$pg_data" -l "$RUNNER_TEMP/healing-pg.log" \
+            -o "-h 127.0.0.1 -p 55432 -k $RUNNER_TEMP" start; then
+            cat "$RUNNER_TEMP/healing-pg.log"
+            exit 1
+          fi
           for database in healing healing_test workload; do
             "$pg_bin/createdb" -h 127.0.0.1 -p 55432 -U healing "$database"
           done
@@ -37,7 +42,7 @@ jobs:
       - run: make benchmark restore-drill
       - name: Run lab scenarios with real service and database state
         run: |
-          uv run --locked python scripts/native.py --no-ui > "$RUNNER_TEMP/healing-lab.log" 2>&1 &
+          .venv/bin/python scripts/native.py --no-ui > "$RUNNER_TEMP/healing-lab.log" 2>&1 &
           lab_pid=$!
           trap 'kill "$lab_pid" 2>/dev/null || true' EXIT
           for try in $(seq 1 80); do
@@ -49,7 +54,7 @@ jobs:
           HEALING_LAB_TEST=1 uv run --locked python -m pytest -m lab -k 'not prometheus' -ra
           uv run --locked python -m healing.lab_cli reset
           kill "$lab_pid"
-          wait "$lab_pid"
+          wait "$lab_pid" || true
           trap - EXIT
       - name: Check native monitor configurations
         run: |
@@ -60,7 +65,7 @@ jobs:
           amtool check-config "$token_dir/alertmanager.yml"
       - name: Exercise native Prometheus and Alertmanager delivery
         run: |
-          uv run --locked python scripts/native.py --monitoring --no-ui > "$RUNNER_TEMP/healing-monitor.log" 2>&1 &
+          .venv/bin/python scripts/native.py --monitoring --no-ui > "$RUNNER_TEMP/healing-monitor.log" 2>&1 &
           lab_pid=$!
           trap 'kill "$lab_pid" 2>/dev/null || true' EXIT
           for try in $(seq 1 80); do
@@ -78,5 +83,6 @@ jobs:
           name: replay-verification
           path: |
             artifacts/benchmark
+            ${{ runner.temp }}/healing-pg.log
             ${{ runner.temp }}/healing-lab.log
             ${{ runner.temp }}/healing-monitor.log
