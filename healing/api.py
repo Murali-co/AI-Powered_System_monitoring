@@ -468,3 +468,18 @@ def metrics():
     except Exception:
         return Response(status_code=503)
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+@app.get("/v1/assets")
+def assets(principal: Principal = Depends(authenticate)):
+    grants = principal.grants.get("read", [])
+    if not grants:
+        raise HTTPException(403, "Scope denied")
+    query = select(Asset).where(Asset.environment == principal.environment).order_by(Asset.id)
+    if "*" not in grants:
+        query = query.where(Asset.id.in_(grants))
+    with Session(engine()) as db:
+        return {
+            "environment": principal.environment,
+            "assets": [fields(asset) for asset in db.scalars(query)],
+        }
