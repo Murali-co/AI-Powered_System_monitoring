@@ -80,6 +80,18 @@ vllm serve Qwen/Qwen3.5-9B --host 127.0.0.1 --port 8000 \
 openclaw models list --refresh --provider vllm
 ```
 
+With `SH_GATEWAY_TOKEN`, `SH_VLLM_URL`, and `SH_VLLM_KEY` already available in the gateway's environment, start the dedicated profile on its own loopback port.
+
+```bash
+mkdir -m 700 -p artifacts/incident-gateway
+export OPENCLAW_STATE_DIR="$PWD/artifacts/incident-gateway"
+export OPENCLAW_CONFIG_PATH="$PWD/ops/openclaw.incident.json"
+openclaw config validate
+openclaw gateway run --bind loopback --port 18889
+```
+
+For this example set `SH_GATEWAY_URL=http://127.0.0.1:18889` in the app environment. Keep gateway and app tokens out of the Streamlit operator session.
+
 Set `SH_MODE=live`, `SH_GATEWAY_URL`, `SH_GATEWAY_TOKEN`, `SH_VLLM_URL`, and `SH_VLLM_KEY`. Select the exact served checkpoint with `SH_MODEL_ID` and update the dedicated gateway model catalog when changing to a separately served checkpoint. The example uses `vllm/Qwen/Qwen3.5-9B`. Check that vLLM exposes the selected model at `/v1/models` and that the gateway enables `/v1/responses`. With the lab running, `make live-smoke` requires a real typed Orders health read and submits the correlated result back to the gateway. [OpenClaw vLLM provider](https://docs.openclaw.ai/providers/vllm) · [Qwen model card](https://huggingface.co/Qwen/Qwen3.5-9B)
 
 ## Verification and benchmark
