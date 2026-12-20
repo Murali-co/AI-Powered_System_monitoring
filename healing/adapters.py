@@ -27,6 +27,8 @@ class ReadAdapter(Protocol):
     def history(self, asset: Asset, minutes: int) -> dict: ...
     def events(self, asset: Asset, limit: int) -> dict: ...
 
+    def traces(self, asset: Asset, limit: int) -> dict: ...
+
 
 class ChangeAdapter(Protocol):
     def apply(self, operation: dict) -> dict: ...
@@ -85,26 +87,39 @@ class Reads:
         response.raise_for_status()
         return response.json()
 
+    def organization(self, path, **kwargs):
+        if not self.config.read_adapter_url:
+            raise Unavailable("organization_adapter_required")
+        response = self.http.get(
+            self.config.read_adapter_url.rstrip("/") + path,
+            headers={
+                "Authorization": "Bearer " + self.config.read_adapter_token.get_secret_value()
+            },
+            **kwargs,
+        )
+        response.raise_for_status()
+        return response.json()
+
     def signal(self, asset):
         try:
-            if asset.environment == "lab":
-                result = Signal.model_validate(self.lab(f"/signals/{asset.id}"))
-                if result.asset_id != asset.id or result.health == "unknown":
-                    raise Unavailable("missing_evidence")
-                return result
+            read = self.lab if asset.environment == "lab" else self.organization
+            result = Signal.model_validate(read(f"/signals/{asset.id}"))
+            if result.asset_id != asset.id or result.health == "unknown":
+                raise Unavailable("missing_evidence")
+            return result
         except (httpx.HTTPError, ValidationError, ValueError) as exc:
             raise Unavailable("missing_evidence") from exc
-        raise Unavailable("organization_adapter_required")
 
     def history(self, asset, minutes):
         if not self.config.prometheus_url:
             raise Unavailable("prometheus_unconfigured")
         stop = now()
+        metric = "lab_asset_healthy" if asset.environment == "lab" else "healing_asset_healthy"
         try:
             result = self.http.get(
                 self.config.prometheus_url.rstrip("/") + "/api/v1/query_range",
                 params={
-                    "query": f'lab_asset_healthy{{asset_id="{asset.id}",environment="{asset.environment}"}}',
+                    "query": f'{metric}{{asset_id="{asset.id}",environment="{asset.environment}"}}',
                     "start": (stop - timedelta(minutes=minutes)).timestamp(),
                     "end": stop.timestamp(),
                     "step": max(5, minutes * 6),
@@ -127,7 +142,8 @@ class Reads:
 
     def events(self, asset, limit):
         try:
-            result = self.lab(f"/events/{asset.id}", params={"limit": limit})
+            read = self.lab if asset.environment == "lab" else self.organization
+            result = read(f"/events/{asset.id}", params={"limit": limit})
             events = [
                 {"code": item["code"]}
                 for item in result["events"]
@@ -135,4 +151,23 @@ class Reads:
             ]
             return {"asset_id": asset.id, "events": events[:limit]}
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            raise Unavailable("missing_evidence") from exc
+
+    def traces(self, asset, limit):
+        if asset.environment == "lab":
+            raise Unavailable("workload_trace_source_unconfigured")
+        try:
+            result = self.organization(f"/traces/{asset.id}", params={"limit": limit})
+            traces = []
+            for item in result["traces"][:limit]:
+                latency = item.get("latency_ms")
+                outcome = item.get("outcome")
+                if (
+                    type(latency) in {int, float}
+                    and 0 <= latency <= 60000
+                    and outcome in {"ok", "error", "timeout"}
+                ):
+                    traces.append({"latency_ms": latency, "outcome": outcome})
+            return {"asset_id": asset.id, "traces": traces}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
             raise Unavailable("missing_evidence") from exc

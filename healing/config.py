@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     oidc_jwks_url: str = ""
     service_monitor_token: SecretStr = SecretStr("")
     prometheus_url: str = ""
+    read_adapter_url: str = ""
+    read_adapter_token: SecretStr = SecretStr("")
+    change_adapter_url: str = ""
+    change_adapter_token: SecretStr = SecretStr("")
+    probe_adapter_url: str = ""
+    probe_adapter_token: SecretStr = SecretStr("")
     gateway_url: str = "http://127.0.0.1:18789"
     gateway_token: SecretStr = SecretStr("")
     openclaw_agent: str = "incident"
@@ -43,6 +49,8 @@ class Settings(BaseSettings):
     probe_interval: float = Field(default=3, gt=0, le=60)
     probe_window: int = Field(default=90, ge=10, le=900)
     otlp_endpoint: str = ""
+    worker_metrics_port: int = Field(default=0, ge=0, le=65535)
+    worker_metrics_host: str = "127.0.0.1"
 
     @model_validator(mode="after")
     def validate_deployment(self):
@@ -64,8 +72,24 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "a separate database, OIDC, asset inventory and monitor secret are required"
                 )
-            if self.rollout == "active" and not self.write_allowlist:
-                raise ValueError("active mode requires an explicit write allowlist")
+            configured = (
+                (self.read_adapter_url, self.read_adapter_token),
+                (self.change_adapter_url, self.change_adapter_token),
+                (self.probe_adapter_url, self.probe_adapter_token),
+            )
+            if any(
+                url and (not url.startswith("https://") or len(token.get_secret_value()) < 24)
+                for url, token in configured
+            ):
+                raise ValueError(
+                    "organization adapters require HTTPS and scoped service credentials"
+                )
+            if self.rollout == "active" and not (
+                self.write_allowlist and all(url for url, _ in configured)
+            ):
+                raise ValueError(
+                    "active mode requires an allowlist and all three adapter endpoints"
+                )
         elif self.rollout == "active":
             raise ValueError("lab deployments use lab or shadow rollout")
         return self

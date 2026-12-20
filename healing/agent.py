@@ -87,6 +87,7 @@ def choose_context(db, incident, trigger, progress):
         "reported_summary": sanitize(incident.summary),
         "asset": incident.asset_id,
         "registered_assets": sorted(assets),
+        "owners": {asset_id: asset.owner for asset_id, asset in assets.items()},
         "signals": signals,
         "next_step": pending_step(db, incident, plan),
         "plan": (
@@ -122,6 +123,8 @@ def diagnostic(db, incident, read, call):
             return read.history(asset, args.minutes)
         if call.name == "read_logs":
             return read.events(asset, args.limit)
+        if call.name == "read_traces":
+            return read.traces(asset, args.limit)
         return {
             "owner": asset.owner,
             "runbook": RUNBOOKS.get(
@@ -161,7 +164,7 @@ def run_agent(connection, job_id, config, read, apply_outcome, model=None):
                 return
             if incident.status == "open":
                 transition(db, incident, "investigating", "triage_started", "agent")
-            progress = db.get(AgentProgress, incident.id)
+            progress = db.get(AgentProgress, job.key)
             if not progress:
                 progress = AgentProgress(
                     incident_id=incident.id,
@@ -171,9 +174,6 @@ def run_agent(connection, job_id, config, read, apply_outcome, model=None):
                     completed=False,
                 )
                 db.add(progress)
-            elif progress.trigger != job.key:
-                progress.trigger, progress.iteration, progress.history = job.key, 0, []
-                progress.response_id, progress.pending, progress.completed = None, None, False
             if progress.completed:
                 return
             audit_details = {"job_key": job.key}
@@ -212,7 +212,7 @@ def run_agent(connection, job_id, config, read, apply_outcome, model=None):
         outcome, response_id, item = model.turn(context, *model_args)
         with Session(connection) as db, db.begin():
             incident = locked_incident(db, context["incident_id"])
-            progress = db.get(AgentProgress, incident.id)
+            progress = db.get(AgentProgress, audit_details["job_key"])
             if incident.status == "resolved":
                 return
             if isinstance(outcome, ToolCall):
@@ -235,6 +235,15 @@ def run_agent(connection, job_id, config, read, apply_outcome, model=None):
                 )
                 continue
             if isinstance(outcome, Escalate):
+                if config.rollout == "shadow":
+                    audit(
+                        db,
+                        incident,
+                        "recommendation_recorded",
+                        "agent",
+                        reason="shadow_mode",
+                        message=sanitize(outcome.reason),
+                    )
                 handoff(db, incident, "agent_escalation", outcome.reason)
             elif isinstance(outcome, Wait):
                 if incident.status != "awaiting_approval":

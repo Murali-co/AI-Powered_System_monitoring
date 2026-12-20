@@ -91,11 +91,11 @@ def get_asset(db, asset_id, environment):
     return asset
 
 
-def get_incident(db, incident_id, principal, action="read", lock=False):
-    incident = locked_incident(db, incident_id) if lock else db.get(Incident, incident_id)
+def get_incident(db, incident_id, principal):
+    incident = db.get(Incident, incident_id)
     if not incident:
         raise HTTPException(404, "Incident not found")
-    require(principal, action, incident.environment, incident.asset_id)
+    require(principal, "read", incident.environment, incident.asset_id)
     return incident
 
 
@@ -280,7 +280,12 @@ def decide(
     incident_id: str, version: int, body: Review, principal: Principal = Depends(authenticate)
 ):
     with Session(engine()) as db, db.begin():
-        incident = get_incident(db, incident_id, principal, "approve", lock=True)
+        incident = locked_incident(db, incident_id)
+        if not incident:
+            raise HTTPException(404, "Incident not found")
+        if not principal.permits("approve", incident.environment, incident.asset_id):
+            audit(db, incident, "decision_denied", principal.subject, reason="scope_denied")
+            return JSONResponse({"detail": "Scope denied"}, 403)
         plan = db.get(Plan, (incident.id, version))
         targets = {step["target"] for step in plan.body["steps"]} if plan else set()
         if plan and any(
@@ -295,12 +300,6 @@ def decide(
                 Decision.actor == principal.subject,
             )
         )
-        if prior and (prior.verdict, prior.digest, prior.comment) == (
-            body.verdict,
-            body.digest,
-            body.comment,
-        ):
-            return {"status": incident.status, "duplicate": True}
         latest = db.scalar(select(func.max(Plan.version)).where(Plan.incident_id == incident.id))
         reason = None
         if not plan or latest != version:
@@ -309,6 +308,12 @@ def decide(
             reason = "expired_approval"
         elif plan.digest != body.digest or fingerprint(plan.body) != plan.digest:
             reason = "altered_plan"
+        elif prior and (prior.verdict, prior.digest, prior.comment) == (
+            body.verdict,
+            body.digest,
+            body.comment,
+        ):
+            return {"status": incident.status, "duplicate": True}
         elif prior or incident.status != "awaiting_approval":
             reason = "decision_closed"
         if reason:
@@ -427,7 +432,7 @@ def ready():
         with engine().connect() as connection:
             if (
                 connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                != "0001"
+                != "0002"
             ):
                 return JSONResponse({"status": "migration_required"}, 503)
     except Exception:

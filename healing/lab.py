@@ -140,11 +140,12 @@ def runtime_generation(record):
 
 
 @inventory.get("/stock/lab-widget")
-def stock():
+def stock(response: Response):
     record = state("inventory")
-    if record["fault"] or runtime_generation(record) != record["generation"]:
-        raise HTTPException(503, "Inventory unavailable")
-    return {"available": True, "generation": runtime_generation(record)}
+    generation = runtime_generation(record)
+    available = not record["fault"] and generation == record["generation"]
+    response.status_code = 200 if available else 503
+    return {"available": available, "generation": generation}
 
 
 def orders_cause(record):

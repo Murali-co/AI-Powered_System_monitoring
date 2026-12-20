@@ -40,9 +40,19 @@ def prior_attempts(db, incident, version):
     }
 
 
-def eligible_operation(config, name, target):
+def eligible_operation(config, name, target, *, dispatch=False):
     operation = OPERATIONS.get(name)
-    return bool(operation and operation.target == target and config.environment == "lab")
+    if not operation or operation.target != target:
+        return False
+    if config.environment == "lab":
+        return not dispatch or bool(config.lab_writer_token.get_secret_value())
+    if config.rollout == "shadow":
+        return not dispatch
+    return (
+        config.rollout == "active"
+        and f"{target}:{name}" in config.write_allowlist
+        and bool(config.change_adapter_url and config.change_adapter_token.get_secret_value())
+    )
 
 
 def asset_dependencies(db, target):
@@ -228,9 +238,7 @@ def request_verify(db, incident, config):
     plan = last_plan(db, incident)
     if incident.status == "verifying":
         return
-    if incident.status in {"approved", "awaiting_approval", "needs_review", "escalated"}:
-        raise Blocked("verification_state_conflict")
-    if incident.status not in {"investigating", "executing"}:
+    if incident.status not in {"investigating", "awaiting_approval", "executing"}:
         raise Blocked("verification_state_conflict")
     version = 0
     verification = {
@@ -302,10 +310,12 @@ def approval_deadline(db, incident, plan):
     return deadlines[-needed]
 
 
-class LabWrites:
+class HttpWrites:
     def __init__(self, config):
-        self.url = config.lab_origin.rstrip("/")
-        self.headers = {"Authorization": "Bearer " + config.lab_writer_token.get_secret_value()}
+        is_lab = config.environment == "lab"
+        self.url = (config.lab_origin if is_lab else config.change_adapter_url).rstrip("/")
+        credential = config.lab_writer_token if is_lab else config.change_adapter_token
+        self.headers = {"Authorization": "Bearer " + credential.get_secret_value()}
         self.http = httpx.Client(timeout=3, trust_env=False)
 
     def apply(self, operation):
@@ -339,8 +349,7 @@ def authorize_dispatch(db, incident, plan, step, config, reads):
     if (
         config.environment != incident.environment
         or step["environment"] != incident.environment
-        or not eligible_operation(config, step["operation"], step["target"])
-        or not config.lab_writer_token.get_secret_value()
+        or not eligible_operation(config, step["operation"], step["target"], dispatch=True)
     ):
         raise Blocked("operation_disabled")
     if step["tool_version"] != 1:
@@ -452,7 +461,7 @@ def operation_result(connection, incident_id, key, response):
 def reconcile(writes, key):
     try:
         return writes.reconcile(key)
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError, TypeError):
         return None
 
 
@@ -593,12 +602,26 @@ def probe_sample(reads, db, incident, plan, config):
         else bool(signal and signal["health"] == "healthy")
     )
     try:
+        if config.environment == "lab":
+            endpoint = config.lab_orders_url.rstrip("/") + "/probe/order"
+            token = config.lab_probe_token.get_secret_value()
+            payload = None
+        else:
+            endpoint = config.probe_adapter_url.rstrip("/") + "/probe"
+            token = config.probe_adapter_token.get_secret_value()
+            payload = {
+                "asset_id": incident.asset_id,
+                "incident_id": incident.id,
+                "environment": incident.environment,
+                "plan_version": plan.version if plan else 0,
+            }
         functional = (
             reads.http.post(
-                config.lab_orders_url.rstrip("/") + "/probe/order",
-                headers={"Authorization": "Bearer " + config.lab_probe_token.get_secret_value()},
+                endpoint,
+                json=payload,
+                headers={"Authorization": "Bearer " + token},
             )
-            if config.environment == "lab"
+            if token
             else None
         )
         functional_ok = bool(

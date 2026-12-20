@@ -52,6 +52,7 @@ def main():
     env["SH_PROMETHEUS_URL"] = monitor_url if args.monitoring else ""
     env["SH_LAB_WRITER_TOKEN"] = env.get("SH_LAB_WRITER_TOKEN") or secrets.token_urlsafe(32)
     env["LAB_ENABLE_WRITES"] = "1"
+    env.setdefault("SH_WORKER_METRICS_PORT", "18084")
     env["LAB_ADMIN_TOKEN"] = env.get("LAB_ADMIN_TOKEN", "local-admin-demo")
     env["LAB_READER_TOKEN"] = env.get("SH_LAB_READER_TOKEN", "local-reader-demo")
     env["LAB_WRITER_TOKEN"] = env["SH_LAB_WRITER_TOKEN"]
@@ -101,7 +102,9 @@ def main():
                 processes,
             )
         if args.monitoring:
-            location = ROOT / "artifacts" / "native-monitoring"
+            location = Path(
+                env.get("HEALING_MONITOR_STATE_DIR", str(ROOT / "artifacts" / "native-monitoring"))
+            ).resolve()
             location.mkdir(parents=True, exist_ok=True, mode=0o700)
             for name in ("alerts", "alertmanager", "prometheus"):
                 shutil.copyfile(ROOT / "ops" / f"{name}.yml", location / f"{name}.yml")

@@ -1,6 +1,7 @@
 import logging
 from time import sleep
 
+from prometheus_client import start_http_server
 from sqlalchemy.orm import Session
 
 from healing.adapters import Reads
@@ -11,7 +12,7 @@ from healing.domain import audit, locked_incident
 from healing.jobs import claim, finish, postpone, release
 from healing.model import ModelFailure, OpenClaw
 from healing.policy import Blocked
-from healing.remediation import LabWrites, agent_outcome, expire_plan, run_probe, run_step
+from healing.remediation import HttpWrites, agent_outcome, expire_plan, run_probe, run_step
 from healing.replay import Replay
 from healing.telemetry import JOB_EVENTS, configure, span
 
@@ -102,9 +103,11 @@ def once(config, reads, model, writes):
 def main():
     configure()
     config = settings()
+    if config.worker_metrics_port:
+        start_http_server(config.worker_metrics_port, addr=config.worker_metrics_host)
     reads = Reads(config)
     model = Replay() if config.mode == "replay" else OpenClaw(config)
-    writes = LabWrites(config)
+    writes = HttpWrites(config)
     log.info(
         "Worker running mode=%s environment=%s rollout=%s",
         config.mode,
