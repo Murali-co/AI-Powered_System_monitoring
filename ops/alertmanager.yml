@@ -1,0 +1,15 @@
+route:
+  receiver: incident-api
+  group_by: ["alertname", "environment", "asset_id"]
+  group_wait: 1s
+  group_interval: 4s
+  repeat_interval: 1h
+receivers:
+  - name: incident-api
+    webhook_configs:
+      - url: http://127.0.0.1:18080/v1/alerts
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: alertmanager.token

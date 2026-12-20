@@ -1,0 +1,10 @@
+groups:
+  - name: disposable-workload
+    rules:
+      - alert: OrdersServiceUnhealthy
+        expr: lab_asset_healthy{environment="lab",asset_id="orders"} == 0
+        for: 3s
+        labels:
+          severity: warning
+        annotations:
+          summary: Orders service health is failing
