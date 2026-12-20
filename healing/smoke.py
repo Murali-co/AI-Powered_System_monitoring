@@ -1,5 +1,7 @@
 import json
 
+import httpx
+
 from healing.adapters import Reads
 from healing.catalog import LAB
 from healing.config import settings
@@ -13,8 +15,13 @@ def main():
         raise SystemExit("live smoke requires SH_MODE=live")
     model = OpenClaw(config)
     headers = {"Authorization": "Bearer " + config.vllm_key.get_secret_value()}
-    catalog = model.http.get(config.vllm_url.rstrip("/") + "/models", headers=headers)
-    catalog.raise_for_status()
+    try:
+        catalog = model.http.get(config.vllm_url.rstrip("/") + "/models", headers=headers)
+        catalog.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise SystemExit(
+            f"Live smoke blocked: vLLM model catalog unavailable ({type(exc).__name__})."
+        ) from exc
     checkpoint = config.model_id.removeprefix("vllm/")
     if checkpoint not in {item["id"] for item in catalog.json()["data"]}:
         raise SystemExit("configured checkpoint is absent from vLLM /models")

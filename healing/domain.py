@@ -12,7 +12,7 @@ log = logging.getLogger("healing")
 TRANSITIONS = {
     "open": {"investigating", "escalated", "needs_review"},
     "investigating": {"awaiting_approval", "verifying", "escalated", "needs_review"},
-    "awaiting_approval": {"approved", "investigating", "needs_review", "escalated"},
+    "awaiting_approval": {"approved", "investigating", "verifying", "needs_review", "escalated"},
     "approved": {"executing", "needs_review", "escalated"},
     "executing": {"verifying", "needs_review", "escalated"},
     "verifying": {"resolved", "investigating", "needs_review", "escalated"},

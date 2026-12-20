@@ -90,3 +90,47 @@ def test_oidc_scope_shape():
     assert principal.permits("read", "staging", "orders")
     assert not principal.permits("approve", "staging", "orders")
     assert not principal.permits("read", "production", "orders")
+
+
+def test_expired_plan_cannot_enqueue_execution(client, postgres, operator):
+    from datetime import timedelta
+
+    from healing.db import Incident, Plan
+    from healing.domain import fingerprint
+
+    result = (
+        client.post(
+            "/v1/incidents",
+            headers=operator,
+            json={"environment": "lab", "asset_id": "orders", "summary": "Expired approval"},
+        )
+        .raise_for_status()
+        .json()
+    )
+    incident_id = result["id"]
+    body = {"steps": [{"target": "orders"}], "high_impact": False}
+    digest = fingerprint(body)
+    with Session(postgres) as db, db.begin():
+        db.get(Incident, incident_id).status = "awaiting_approval"
+        db.add(
+            Plan(
+                incident_id=incident_id,
+                version=1,
+                body=body,
+                digest=digest,
+                expires_at=now() - timedelta(seconds=1),
+            )
+        )
+    decision_url = f"/v1/incidents/{incident_id}/plans/1/decision"
+    denied = client.post(
+        decision_url, headers=operator, json={"verdict": "approve", "digest": digest}
+    )
+    assert denied.status_code == 409
+    assert denied.json()["detail"] == "expired_approval"
+    timeline = client.get(f"/v1/incidents/{incident_id}/timeline", headers=operator).json()
+    assert any(item["detail"].get("reason") == "expired_approval" for item in timeline["events"])
+    with Session(postgres) as db:
+        assert (
+            db.scalar(select(Job).where(Job.incident_id == incident_id, Job.kind == "execute"))
+            is None
+        )

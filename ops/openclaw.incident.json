@@ -2,12 +2,29 @@
   "gateway": {
     "mode": "local",
     "bind": "loopback",
-    "auth": {"mode": "token", "token": "${SH_GATEWAY_TOKEN}"},
-    "http": {"endpoints": {"responses": {"enabled": true}}}
+    "auth": {
+      "mode": "token",
+      "token": "${SH_GATEWAY_TOKEN}"
+    },
+    "http": {
+      "endpoints": {
+        "responses": {
+          "enabled": true
+        }
+      }
+    }
   },
   "agents": {
-    "defaults": {"skipBootstrap": true, "maxConcurrent": 2},
-    "list": [{"id": "incident", "model": "vllm/Qwen/Qwen3.5-9B", "skills": []}]
+    "defaults": {
+      "skipBootstrap": true,
+      "maxConcurrent": 2
+    },
+    "entries": {
+      "incident": {
+        "model": "vllm/Qwen/Qwen3.5-9B",
+        "skills": []
+      }
+    }
   },
   "models": {
     "providers": {
@@ -15,17 +32,50 @@
         "baseUrl": "${SH_VLLM_URL}",
         "apiKey": "${SH_VLLM_KEY}",
         "api": "openai-completions",
-        "models": [{
-          "id": "Qwen/Qwen3.5-9B", "name": "Qwen3.5-9B", "input": ["text"],
-          "reasoning": false, "contextWindow": 8192, "maxTokens": 768,
-          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
-        }]
+        "models": [
+          {
+            "id": "Qwen/Qwen3.5-9B",
+            "name": "Qwen3.5-9B",
+            "input": [
+              "text"
+            ],
+            "reasoning": false,
+            "contextWindow": 8192,
+            "maxTokens": 768,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ]
       }
     }
   },
-  "tools": {"allow": ["read_health", "read_dependencies", "read_metric", "read_logs",
-                     "read_revision", "lookup_runbook"], "elevated": {"enabled": false}},
-  "skills": {"allowBundled": []},
-  "cron": {"enabled": false},
-  "plugins": {"allow": ["vllm"]}
+  "tools": {
+    "allow": [
+      "read_health",
+      "read_dependencies",
+      "read_metric",
+      "read_logs",
+      "read_traces",
+      "read_revision",
+      "lookup_runbook"
+    ],
+    "elevated": {
+      "enabled": false
+    }
+  },
+  "skills": {
+    "allowBundled": []
+  },
+  "cron": {
+    "enabled": false
+  },
+  "plugins": {
+    "allow": [
+      "vllm"
+    ]
+  }
 }

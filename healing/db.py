@@ -136,8 +136,8 @@ class Job(Base):
 
 class AgentProgress(Base):
     __tablename__ = "agent_progress"
-    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id"), primary_key=True)
-    trigger: Mapped[str] = mapped_column(String(250))
+    incident_id: Mapped[str] = mapped_column(ForeignKey("incidents.id"), index=True)
+    trigger: Mapped[str] = mapped_column(String(250), primary_key=True)
     iteration: Mapped[int] = mapped_column(default=0)
     response_id: Mapped[str | None] = mapped_column(String(300))
     pending: Mapped[dict | None]

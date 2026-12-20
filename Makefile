@@ -29,3 +29,17 @@ reset:
 
 live-smoke:
 	$(RUN) python -m healing.smoke
+
+.PHONY: benchmark benchmark-live restore-drill check-monitoring
+benchmark:
+	$(RUN) python -m healing.benchmark
+
+benchmark-live:
+	$(RUN) python -m healing.benchmark --mode live
+
+restore-drill:
+	$(RUN) python -m healing.restore_drill
+
+check-monitoring:
+	promtool check config ops/prometheus.yml
+	amtool check-config ops/alertmanager.yml

@@ -26,7 +26,7 @@ class Replay:
             return Execute(kind="execute", **next_step)
         if trigger == "step_complete" or status == "verifying":
             return Verify(kind="verify")
-        if status == "awaiting_approval":
+        if status == "awaiting_approval" and trigger != "alert_resolved":
             return Wait(kind="wait")
         asset = context.get("asset")
         if not asset:
@@ -63,6 +63,8 @@ class Replay:
             for name, item in latest.items()
             if name != asset and item.get("health") != "healthy"
         ]
+        if status == "awaiting_approval":
+            return Verify(kind="verify") if health.get("health") == "healthy" else Wait(kind="wait")
         if "database" in upstream or health.get("cause") == "database":
             return Escalate(
                 kind="escalate",
