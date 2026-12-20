@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     lab_reader_token: SecretStr = SecretStr("local-reader-demo")
     lab_writer_token: SecretStr = SecretStr("")
     lab_origin: str = "http://127.0.0.1:18083"
+    lab_orders_url: str = "http://127.0.0.1:18081"
     lab_probe_token: SecretStr = SecretStr("local-probe-demo")
     oidc_issuer: str = ""
     oidc_audience: str = ""
