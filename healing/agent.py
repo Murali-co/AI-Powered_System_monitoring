@@ -183,23 +183,32 @@ def run_agent(connection, job_id, config, read, apply_outcome, model=None):
                 )
                 cleared = trigger == "alert_resolved"
                 details = collect(alert.data if alert else None, incident.summary, cleared)
-                db.add(Evidence(
-                    incident_id=incident.id,
-                    kind="laptop_triage",
-                    asset_id="laptop",
-                    data=details,
-                ))
+                db.add(
+                    Evidence(
+                        incident_id=incident.id,
+                        kind="laptop_triage",
+                        asset_id="laptop",
+                        data=details,
+                    )
+                )
                 note = (
                     "The configured alert condition cleared. Confirm current readings."
-                    if cleared else details["next_check"]
+                    if cleared
+                    else details["next_check"]
                 )
                 incident.hypotheses = [note]
                 if incident.status == "escalated":
                     transition(db, incident, "investigating", "laptop_triage_started", "agent")
                 if incident.status == "investigating":
                     transition(db, incident, "needs_review", "laptop_diagnostics_ready", "agent")
-                audit(db, incident, "laptop_diagnostics_recorded", "agent",
-                      metric=details.get("metric"), alert_cleared=cleared)
+                audit(
+                    db,
+                    incident,
+                    "laptop_diagnostics_recorded",
+                    "agent",
+                    metric=details.get("metric"),
+                    alert_cleared=cleared,
+                )
                 return
             if trigger == "alert_resolved" and incident.status in {"escalated", "needs_review"}:
                 transition(db, incident, "investigating", "monitoring_alert_cleared", "worker")
