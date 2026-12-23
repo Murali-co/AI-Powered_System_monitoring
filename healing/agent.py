@@ -10,6 +10,7 @@ from healing.adapters import RUNBOOKS, Unavailable, dependencies, related_assets
 from healing.db import AgentProgress, Attempt, Evidence, Job, Plan
 from healing.domain import audit, locked_incident, transition
 from healing.model import TOOLS, Escalate, ModelFailure, OpenClaw, ToolCall, Wait
+from healing.postgres_monitor import ASSET_ID
 from healing.replay import Replay
 
 MAX_TOOLS = 8
@@ -66,17 +67,23 @@ def choose_context(db, incident, trigger, progress):
                         "evidence_id": item.id,
                         "collected_at": item.collected_at.isoformat(),
                     }
-    # A failed fresh read invalidates the previous observation in the model's context.
-    for item in reversed(progress.history):
-        if item["type"] != "function_call_output":
-            continue
-        output = json.loads(item["output"])
-        if output.get("reason") and output.get("asset_id") in signals:
-            signals[output["asset_id"]] = {"health": "unknown", "reason": output["reason"]}
-            break
+            if item.kind in {"read_health", "read_revision"} and item.data.get("reason"):
+                signals.setdefault(
+                    item.asset_id, {"health": "unknown", "reason": item.data["reason"]}
+                )
     plan = latest_plan(db, incident.id)
     assets = related_assets(db, incident)
+    checkout_followup = (
+        trigger == "verification_failed"
+        and incident.status == "needs_review"
+        and incident.reason == "verification_failed"
+        and incident.asset_id == "orders"
+        and plan is not None
+        and len(plan.body["steps"]) == 1
+        and plan.body["steps"][0]["operation"] == "restart_orders"
+    )
     return {
+        **({"checkout_followup": True} if checkout_followup else {}),
         "incident_id": incident.id,
         "mode": incident.mode,
         "environment": incident.environment,
@@ -107,7 +114,7 @@ def diagnostic(db, incident, read, call):
         raise ModelFailure("tool_scope_denied")
     try:
         if call.name in {"read_health", "read_revision"}:
-            return {"signals": {asset.id: read.signal(asset).model_dump()}}
+            return {"signals": {asset.id: read.signal(asset).model_dump(mode="json")}}
         if call.name == "read_dependencies":
             signals = {}
             for dep in dependencies(db, asset.id):
@@ -115,7 +122,7 @@ def diagnostic(db, incident, read, call):
                     signals[dep] = {"health": "unknown", "reason": "dependency_outside_scope"}
                     continue
                 try:
-                    signals[dep] = read.signal(assets[dep]).model_dump()
+                    signals[dep] = read.signal(assets[dep]).model_dump(mode="json")
                 except Unavailable:
                     signals[dep] = {"health": "unknown", "reason": "missing_evidence"}
             return {"signals": signals}
@@ -126,10 +133,10 @@ def diagnostic(db, incident, read, call):
         if call.name == "read_traces":
             return read.traces(asset, args.limit)
         return {
+            "asset_id": asset.id,
             "owner": asset.owner,
-            "runbook": RUNBOOKS.get(
-                asset.id, "Contact the asset owner for the organization-specific runbook."
-            ),
+            "runbook": (RUNBOOKS.get(asset.id) if asset.environment == "lab" else None)
+            or "Contact the asset owner for the organization-specific runbook.",
         }
     except Unavailable as exc:
         return {"asset_id": asset.id, "reason": str(exc)}
@@ -164,6 +171,47 @@ def run_agent(connection, job_id, config, read, apply_outcome, model=None):
                 return
             if incident.status == "open":
                 transition(db, incident, "investigating", "triage_started", "agent")
+            trigger = job.payload["trigger"]
+            if incident.environment == "lab" and incident.asset_id == "laptop":
+                from healing.laptop_triage import collect
+
+                alert = db.scalar(
+                    select(Evidence)
+                    .where(Evidence.incident_id == incident.id, Evidence.kind == "alert")
+                    .order_by(Evidence.collected_at.desc(), Evidence.id.desc())
+                    .limit(1)
+                )
+                cleared = trigger == "alert_resolved"
+                details = collect(alert.data if alert else None, incident.summary, cleared)
+                db.add(Evidence(
+                    incident_id=incident.id,
+                    kind="laptop_triage",
+                    asset_id="laptop",
+                    data=details,
+                ))
+                note = (
+                    "The configured alert condition cleared. Confirm current readings."
+                    if cleared else details["next_check"]
+                )
+                incident.hypotheses = [note]
+                if incident.status == "escalated":
+                    transition(db, incident, "investigating", "laptop_triage_started", "agent")
+                if incident.status == "investigating":
+                    transition(db, incident, "needs_review", "laptop_diagnostics_ready", "agent")
+                audit(db, incident, "laptop_diagnostics_recorded", "agent",
+                      metric=details.get("metric"), alert_cleared=cleared)
+                return
+            if trigger == "alert_resolved" and incident.status in {"escalated", "needs_review"}:
+                transition(db, incident, "investigating", "monitoring_alert_cleared", "worker")
+            if incident.environment == "lab" and incident.asset_id == ASSET_ID:
+                if trigger == "alert_resolved":
+                    if incident.status == "investigating":
+                        from healing.model import Verify
+
+                        apply_outcome(db, incident, Verify(kind="verify"), config)
+                    return
+                if incident.status == "verifying" and trigger == "alert_firing":
+                    return
             progress = db.get(AgentProgress, job.key)
             if not progress:
                 progress = AgentProgress(

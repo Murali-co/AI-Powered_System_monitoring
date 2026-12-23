@@ -127,30 +127,37 @@ def report(body: Report, principal: Principal = Depends(authenticate)):
 
 @app.post("/v1/alerts", status_code=202)
 def receive_alerts(body: AlertBatch, principal: Principal = Depends(authenticate)):
-    result = []
+    result = [None] * len(body.alerts)
     with Session(engine()) as db, db.begin():
         prepared = []
-        for alert in body.alerts:
+        for index, alert in enumerate(body.alerts):
             environment = alert.labels.get("environment", "")
             asset_id = alert.labels.get("asset_id", "")
             require(principal, "alert", environment, asset_id)
             asset = get_asset(db, asset_id, environment)
             correlation = fingerprint([principal.subject, environment, asset_id, alert.fingerprint])
-            prepared.append((correlation, asset, alert))
+            occurred = alert.endsAt if alert.status == "resolved" else alert.startsAt
+            if (
+                occurred is None
+                or occurred.utcoffset() is None
+                or alert.startsAt.utcoffset() is None
+                or occurred < alert.startsAt
+            ):
+                raise HTTPException(422, "Alert event time is invalid")
+            prepared.append((correlation, asset, alert, occurred, index))
         # Lock in stable order for webhook batches with overlapping correlations.
         for correlation in sorted({item[0] for item in prepared}):
             db.execute(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 1))"),
                 {"key": correlation},
             )
-        for correlation, asset, alert in prepared:
-            occurred = alert.endsAt if alert.status == "resolved" else alert.startsAt
-            if occurred is None or occurred.utcoffset() is None:
-                raise HTTPException(422, "Alert event time must have a timezone")
+        for correlation, asset, alert, occurred, index in sorted(
+            prepared, key=lambda item: (item[3], item[2].status)
+        ):
             key = fingerprint([correlation, alert.status, occurred.timestamp()])
             prior = db.get(Alert, key)
             if prior:
-                result.append({"incident_id": prior.incident_id, "duplicate": True})
+                result[index] = {"incident_id": prior.incident_id, "duplicate": True}
                 continue
             incident = db.scalar(
                 select(Incident)
@@ -158,7 +165,7 @@ def receive_alerts(body: AlertBatch, principal: Principal = Depends(authenticate
                 .with_for_update()
             )
             if not incident and alert.status == "resolved":
-                result.append({"incident_id": None, "reason": "no_open_incident"})
+                result[index] = {"incident_id": None, "reason": "no_open_incident"}
                 continue
             if not incident:
                 severity = alert.labels.get("severity", "warning")
@@ -170,6 +177,16 @@ def receive_alerts(body: AlertBatch, principal: Principal = Depends(authenticate
                     severity=severity if severity in {"info", "warning", "critical"} else "warning",
                 )
                 incident = add_report(db, report, asset, principal, correlation)
+            if alert.status == "resolved":
+                latest = db.scalar(
+                    select(Alert.occurred_at)
+                    .where(Alert.incident_id == incident.id, Alert.status == "firing")
+                    .order_by(Alert.occurred_at.desc())
+                    .limit(1)
+                )
+                if latest and (occurred < latest or alert.startsAt < latest):
+                    result[index] = {"incident_id": incident.id, "reason": "stale_resolution"}
+                    continue
             db.add(
                 Alert(
                     key=key,
@@ -187,6 +204,9 @@ def receive_alerts(body: AlertBatch, principal: Principal = Depends(authenticate
                     asset_id=asset.id,
                     data={
                         "status": alert.status,
+                        "environment": asset.environment,
+                        "asset_id": asset.id,
+                        "alertname": alert.labels.get("alertname", "")[:100],
                         "fingerprint": alert.fingerprint,
                         "occurred_at": occurred.isoformat(),
                     },
@@ -196,7 +216,7 @@ def receive_alerts(body: AlertBatch, principal: Principal = Depends(authenticate
             audit(db, incident, f"alert_{alert.status}", principal.subject, alert_key=key)
             enqueue(db, incident, "agent", f"alert:{key}", trigger=f"alert_{alert.status}")
             db.flush()
-            result.append({"incident_id": incident.id, "duplicate": False})
+            result[index] = {"incident_id": incident.id, "duplicate": False}
     return {"events": result}
 
 

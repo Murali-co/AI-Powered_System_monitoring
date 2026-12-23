@@ -1,4 +1,5 @@
-from datetime import timedelta
+import math
+from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 
 import httpx
@@ -6,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import or_, select
 
 from healing.db import Asset, Dependency, now
+from healing.postgres_monitor import ASSET_ID, JOB, READY_METRIC, STATUS, STATUS_METRIC
 
 
 class Unavailable(Exception):
@@ -18,6 +20,8 @@ class Signal(BaseModel):
     health: Literal["healthy", "failed", "degraded", "unknown"]
     revision: int = Field(ge=0)
     configuration: Literal["stable", "broken", "unknown"] = "unknown"
+    observed_at: datetime | None = None
+    reason: str | None = None
     generation: int = Field(default=0, ge=0)
     cause: Literal["none", "local", "inventory", "database", "configuration", "unknown"] = "unknown"
 
@@ -66,6 +70,14 @@ RUNBOOKS = {
     "Confirm an independent test order after any proposed change.",
     "inventory": "Inspect Inventory health directly. In the lab, restart_inventory is available "
     "for a local Inventory fault. Notify the Inventory on-call if the fault persists.",
+    ASSET_ID: "Escalate to Database on-call. Review 30 seconds of readiness failures, "
+    "exporter up status, the probe reason and sample time. From the host, check the configured "
+    "address with pg_isready and an authenticated connection. Check Docker container status, "
+    "published ports and recent logs, then check PostgreSQL connectivity from inside the "
+    "container. Host failure with a healthy in-container connection points to the port mapping "
+    "or host network. Missing exporter or stale telemetry means database health is unknown. "
+    "Require three spaced authenticated SELECT 1 successes with fresh healthy readiness and "
+    "any required dependent application probe. No database remediation is registered.",
     "database": "Inspect database connectivity. Notify the Database on-call to restore its "
     "connection or inspect the lab fault. No database mutation is registered.",
 }
@@ -102,45 +114,125 @@ class Reads:
 
     def signal(self, asset):
         try:
+            if asset.environment == "lab" and asset.id == ASSET_ID:
+                return self.postgres_signal(asset)
             read = self.lab if asset.environment == "lab" else self.organization
             result = Signal.model_validate(read(f"/signals/{asset.id}"))
-            if result.asset_id != asset.id or result.health == "unknown":
+            if result.asset_id != asset.id:
                 raise Unavailable("missing_evidence")
             return result
         except (httpx.HTTPError, ValidationError, ValueError) as exc:
             raise Unavailable("missing_evidence") from exc
+
+    def prometheus(self, path, **params):
+        response = self.http.get(
+            self.config.prometheus_url.rstrip("/") + "/api/v1/" + path, params=params
+        )
+        response.raise_for_status()
+        payload = response.json()
+        series = payload["data"]["result"]
+        if payload["status"] != "success" or not isinstance(series, list):
+            raise Unavailable("missing_evidence")
+        return series
+
+    def postgres_signal(self, asset):
+        def observation(health, reason, timestamp=None):
+            return Signal(
+                asset_id=asset.id,
+                health=health,
+                revision=0,
+                reason=reason,
+                observed_at=datetime.fromtimestamp(timestamp, UTC)
+                if timestamp is not None
+                else None,
+            )
+
+        if not self.config.build_db_monitor_enabled:
+            return observation("unknown", "postgres_monitor_disabled")
+        if not self.config.prometheus_url:
+            return observation("unknown", "prometheus_unconfigured")
+        try:
+            series = self.prometheus(
+                "query",
+                query=f'{{__name__=~"up|{STATUS_METRIC}",job="{JOB}",'
+                f'asset_id="{asset.id}",environment="{asset.environment}"}}[5m]',
+            )
+            samples = {}
+            for item in series:
+                metric = item["metric"]["__name__"]
+                if metric in samples:
+                    return observation("unknown", "ambiguous_postgres_telemetry")
+                timestamp, value = item["values"][-1]
+                if not math.isfinite(timestamp):
+                    return observation("unknown", "invalid_postgres_telemetry")
+                samples[metric] = timestamp, value
+            up_at, up = samples.get("up", (None, None))
+            clock = now().timestamp()
+            if up_at is None or not 0 <= clock - up_at <= 30:
+                return observation("unknown", "stale_or_missing_exporter_telemetry", up_at)
+            if up == "0":
+                return observation("unknown", "postgres_exporter_unreachable", up_at)
+            if up != "1":
+                return observation("unknown", "invalid_postgres_telemetry", up_at)
+            status_at, value = samples.get(STATUS_METRIC, (None, None))
+            if status_at is None or not 0 <= clock - status_at <= 30:
+                return observation("unknown", "stale_or_missing_postgres_probe", status_at)
+            if status_at != up_at:
+                return observation(
+                    "unknown", "postgres_probe_missing_from_latest_scrape", status_at
+                )
+            health, reason = STATUS.get(int(value), ("unknown", "invalid_postgres_telemetry"))
+            return observation(health, reason, status_at)
+        except (
+            httpx.HTTPError,
+            Unavailable,
+            KeyError,
+            IndexError,
+            TypeError,
+            ValueError,
+            OverflowError,
+        ):
+            return observation("unknown", "prometheus_query_failed")
 
     def history(self, asset, minutes):
         if not self.config.prometheus_url:
             raise Unavailable("prometheus_unconfigured")
         stop = now()
         metric = "lab_asset_healthy" if asset.environment == "lab" else "healing_asset_healthy"
-        try:
-            result = self.http.get(
-                self.config.prometheus_url.rstrip("/") + "/api/v1/query_range",
-                params={
-                    "query": f'{metric}{{asset_id="{asset.id}",environment="{asset.environment}"}}',
-                    "start": (stop - timedelta(minutes=minutes)).timestamp(),
-                    "end": stop.timestamp(),
-                    "step": max(5, minutes * 6),
-                },
+        labels = f'asset_id="{asset.id}",environment="{asset.environment}"'
+        query = f"{metric}{{{labels}}}"
+        if asset.environment == "lab" and asset.id == ASSET_ID:
+            labels += f',job="{JOB}"'
+            ready, up = f"{READY_METRIC}{{{labels}}}", f"up{{{labels}}}"
+            match = "on(job,instance,asset_id,environment)"
+            query = (
+                f"{ready} and {match} ({up} == 1)"
+                f" and {match} (timestamp({ready}) == {match} timestamp({up}))"
+                f" and {match} (time() - timestamp({up}) <= 30)"
             )
-            result.raise_for_status()
-            payload = result.json()
-            if payload.get("status") != "success":
+        try:
+            series = self.prometheus(
+                "query_range",
+                query=query,
+                start=(stop - timedelta(minutes=minutes)).timestamp(),
+                end=stop.timestamp(),
+                step=max(5, minutes * 6),
+            )
+            if len(series) != 1 or not series[0]["values"]:
                 raise Unavailable("missing_evidence")
-            series = payload["data"]["result"]
-            values = series[0]["values"][-12:] if len(series) == 1 else []
-            return {
-                "asset_id": asset.id,
-                "samples": [
-                    [float(timestamp), value] for timestamp, value in values if value in {"0", "1"}
-                ],
-            }
+            values = series[0]["values"][-12:]
+            samples = [
+                [float(timestamp), value] for timestamp, value in values if value in {"0", "1"}
+            ]
+            if not samples:
+                raise Unavailable("missing_evidence")
+            return {"asset_id": asset.id, "samples": samples}
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             raise Unavailable("missing_evidence") from exc
 
     def events(self, asset, limit):
+        if asset.environment == "lab" and asset.id == ASSET_ID:
+            raise Unavailable("postgres_logs_require_owner_access")
         try:
             read = self.lab if asset.environment == "lab" else self.organization
             result = read(f"/events/{asset.id}", params={"limit": limit})
@@ -150,7 +242,7 @@ class Reads:
                 if item.get("code") in {"fault_set", "restart", "restore", "reset"}
             ]
             return {"asset_id": asset.id, "events": events[:limit]}
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
             raise Unavailable("missing_evidence") from exc
 
     def traces(self, asset, limit):

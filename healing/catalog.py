@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.dialects.postgresql import insert
 
 from healing.db import Asset, Dependency
+from healing.postgres_monitor import ASSET_ID
 
 AssetKind = Literal[
     "application",
@@ -32,6 +33,7 @@ class AssetEntry(BaseModel):
 
 
 LAB = [
+    AssetEntry(id="laptop", service="laptop", kind="host", owner="Laptop operator"),
     AssetEntry(
         id="orders",
         service="orders",
@@ -45,9 +47,16 @@ LAB = [
 ]
 
 
+BUILD_DB = AssetEntry(id=ASSET_ID, service=ASSET_ID, kind="database", owner="Database on-call")
+
+
+def lab_assets(config):
+    return [*LAB, BUILD_DB] if config.build_db_monitor_enabled else LAB
+
+
 def seed(db, config):
     assets = (
-        LAB
+        lab_assets(config)
         if config.environment == "lab"
         else [
             AssetEntry.model_validate(item)

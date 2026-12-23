@@ -4,7 +4,9 @@ import os
 import signal
 import subprocess
 import sys
-from time import sleep
+from time import monotonic, sleep
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from healing.lab import bootstrap, state
 
@@ -15,6 +17,13 @@ def spawn(asset, generation, port):
         for key, value in os.environ.items()
         if key in {"PATH", "LANG", "LAB_DATABASE_URL", "LAB_PROBE_TOKEN", "PYTHONDONTWRITEBYTECODE"}
     }
+    env.update(
+        {
+            key: os.environ[key]
+            for key in ("LAB_ORDERS_URL", "LAB_INVENTORY_URL")
+            if key in os.environ
+        }
+    )
     env["LAB_RUNTIME_GENERATION"] = str(generation)
     return subprocess.Popen(
         [
@@ -55,17 +64,24 @@ def main():
     signal.signal(signal.SIGINT, stop)
     try:
         while running:
-            for asset, port in [("inventory", 18082), ("orders", 18081)]:
-                generation = state(asset)["generation"]
+            for asset, default in (("inventory", 18082), ("orders", 18081)):
+                port = int(os.getenv(f"LAB_{asset.upper()}_PORT", str(default)))
+                try:
+                    generation = state(asset)["generation"]
+                except SQLAlchemyError:
+                    break
                 entry = children.get(asset)
+                if entry and entry[1].poll() is not None and monotonic() - entry[2] < 3:
+                    raise SystemExit(f"{asset.title()} on port {port} exited during startup")
                 if entry and entry[0] == generation and entry[1].poll() is None:
                     continue
                 if entry:
                     terminate(entry[1])
-                children[asset] = generation, spawn(asset, generation, port)
+                if running:
+                    children[asset] = generation, spawn(asset, generation, port), monotonic()
             sleep(0.3)
     finally:
-        for _, process in children.values():
+        for _, process, _ in children.values():
             terminate(process)
 
 

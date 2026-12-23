@@ -1,0 +1,35 @@
+{
+  "train": {
+    "orders/postgresql workflow": 24,
+    "cpu": 3,
+    "memory": 3,
+    "storage": 3,
+    "gpu": 3,
+    "network": 3,
+    "service": 2,
+    "containers": 1,
+    "deployments": 2,
+    "database": 3,
+    "queues": 2,
+    "scheduler": 1,
+    "identity": 2,
+    "security": 2,
+    "monitoring": 2,
+    "recovery": 2,
+    "power": 1,
+    "hardware": 1
+  },
+  "evaluation": {
+    "orders/postgresql workflow": 6,
+    "hardware": 1,
+    "time": 1,
+    "power": 1,
+    "filesystem": 1,
+    "network": 1,
+    "containers": 1,
+    "queues": 1,
+    "database": 1,
+    "security": 1,
+    "deployments": 1
+  }
+}

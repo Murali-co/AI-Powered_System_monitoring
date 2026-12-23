@@ -28,7 +28,7 @@ reset:
 	$(RUN) python -m healing.lab_cli reset
 
 live-smoke:
-	$(RUN) python -m healing.smoke
+	$(RUN) python -m healing.smoke $(LIVE_SMOKE_ARGS)
 
 .PHONY: benchmark benchmark-live restore-drill check-monitoring
 benchmark:
@@ -41,5 +41,8 @@ restore-drill:
 	$(RUN) python -m healing.restore_drill
 
 check-monitoring:
-	promtool check config ops/prometheus.yml
-	amtool check-config ops/alertmanager.yml
+	$(RUN) python scripts/native.py --check-monitoring
+
+.PHONY: source-archive
+source-archive:
+	git archive --format=zip --output=self-healing-source.zip HEAD

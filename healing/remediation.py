@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from healing.db import (
+    Alert,
     Asset,
     Attempt,
     Decision,
@@ -21,6 +22,7 @@ from healing.db import (
 )
 from healing.domain import audit, enqueue, fingerprint, locked_incident, transition
 from healing.policy import OPERATIONS, Blocked, authorization, recovery
+from healing.postgres_monitor import ASSET_ID, authenticated_read
 
 log = logging.getLogger(__name__)
 
@@ -256,14 +258,22 @@ def request_verify(db, incident, config):
             raise Blocked("approved_steps_incomplete")
         version = plan.version
         verification = plan.body["verification"]
+    sample = db.scalar(
+        select(Probe.sample)
+        .where(Probe.incident_id == incident.id, Probe.version == version)
+        .order_by(Probe.sample.desc())
+        .limit(1)
+    )
+    first_sample = 0 if sample is None else sample + 1
     transition(db, incident, "verifying", "independent_probe_requested", "agent")
     enqueue(
         db,
         incident,
         "verify",
-        f"verify:{version}:0",
+        f"verify:{version}:{first_sample}",
         version=version,
-        sample=0,
+        sample=first_sample,
+        first_sample=first_sample,
         deadline=(now() + timedelta(seconds=verification["window_seconds"])).isoformat(),
         interval=verification["interval_seconds"],
     )
@@ -335,7 +345,7 @@ def observe(reads, asset):
     from healing.adapters import Unavailable
 
     try:
-        return {**reads.signal(asset).model_dump(), "collected_at": now().isoformat()}
+        return {**reads.signal(asset).model_dump(mode="json"), "collected_at": now().isoformat()}
     except Unavailable:
         return None
 
@@ -348,6 +358,7 @@ def authorize_dispatch(db, incident, plan, step, config, reads):
         raise Blocked("shadow_mode" if config.rollout == "shadow" else "writes_disabled")
     if (
         config.environment != incident.environment
+        or config.mode != incident.mode
         or step["environment"] != incident.environment
         or not eligible_operation(config, step["operation"], step["target"], dispatch=True)
     ):
@@ -386,7 +397,9 @@ def authorize_dispatch(db, incident, plan, step, config, reads):
         allowlisted=True,
         expires_at=deadline,
         expected_revision=step["revision"],
-        observed_revision=observed["revision"] if observed else None,
+        observed_revision=observed["revision"]
+        if observed and observed["health"] != "unknown"
+        else None,
         dependencies=checks,
         at=now(),
         max_age=step["max_evidence_age"],
@@ -410,7 +423,7 @@ def operation_result(connection, incident_id, key, response):
         if (
             not isinstance(response, dict)
             or response.get("key") != key
-            or status not in {"applied", "revision_conflict", "condition_conflict"}
+            or status not in ("applied", "revision_conflict", "condition_conflict")
         ):
             attempt.status, attempt.result = "uncertain", {"reason": "unknown_outcome"}
             attempt.updated_at = now()
@@ -570,6 +583,35 @@ def expire_plan(db, job, incident):
         pause_incident(db, incident, "expired_approval", plan.version)
 
 
+def application_probe(reads, incident, plan, config):
+    if config.environment == "lab" and incident.asset_id != ASSET_ID:
+        endpoint = config.lab_orders_url.rstrip("/") + "/probe/order"
+        token, payload = config.lab_probe_token, None
+    elif config.probe_adapter_url:
+        endpoint = config.probe_adapter_url.rstrip("/") + "/probe"
+        token = config.probe_adapter_token
+        payload = {
+            "asset_id": incident.asset_id,
+            "incident_id": incident.id,
+            "environment": incident.environment,
+            "plan_version": plan.version if plan else 0,
+        }
+    else:
+        return False
+    if not token.get_secret_value():
+        return False
+    try:
+        result = reads.http.post(
+            endpoint, json=payload, headers={"Authorization": "Bearer " + token.get_secret_value()}
+        )
+        if result.is_success:
+            data = result.json()
+            return isinstance(data, dict) and data.get("committed") is True
+    except (httpx.HTTPError, ValueError):
+        pass
+    return False
+
+
 def probe_sample(reads, db, incident, plan, config):
     asset = db.get(Asset, incident.asset_id) if incident.asset_id else None
     signal = observe(reads, asset) if asset else None
@@ -601,42 +643,49 @@ def probe_sample(reads, db, incident, plan, config):
         if plan
         else bool(signal and signal["health"] == "healthy")
     )
-    try:
-        if config.environment == "lab":
-            endpoint = config.lab_orders_url.rstrip("/") + "/probe/order"
-            token = config.lab_probe_token.get_secret_value()
-            payload = None
-        else:
-            endpoint = config.probe_adapter_url.rstrip("/") + "/probe"
-            token = config.probe_adapter_token.get_secret_value()
-            payload = {
-                "asset_id": incident.asset_id,
-                "incident_id": incident.id,
-                "environment": incident.environment,
-                "plan_version": plan.version if plan else 0,
-            }
-        functional = (
-            reads.http.post(
-                endpoint,
-                json=payload,
-                headers={"Authorization": "Bearer " + token},
+    database_checks = {}
+    monitoring_ok = True
+    if config.environment == "lab" and incident.asset_id == ASSET_ID:
+        db_ok, reason = authenticated_read(config)
+        application_required = config.build_db_application_probe_required or bool(
+            db.scalar(
+                select(Asset.id)
+                .join(Dependency, Dependency.asset_id == Asset.id)
+                .where(
+                    Dependency.dependency_id == ASSET_ID,
+                    Asset.kind == "application",
+                    Asset.environment == incident.environment,
+                )
+                .limit(1)
             )
-            if token
-            else None
         )
-        functional_ok = bool(
-            functional and functional.is_success and functional.json().get("committed") is True
-        )
-    except (httpx.HTTPError, ValueError):
-        functional_ok = False
+        app_ok = application_probe(reads, incident, plan, config) if application_required else None
+        functional_ok = db_ok and (not application_required or app_ok)
+        if incident.correlation:
+            latest = db.scalar(
+                select(Alert.status)
+                .where(Alert.incident_id == incident.id)
+                .order_by(Alert.occurred_at.desc(), Alert.status.desc())
+                .limit(1)
+            )
+            monitoring_ok = latest == "resolved"
+        database_checks = {
+            "postgres_authenticated_read": db_ok,
+            "postgres_probe_reason": reason,
+            "application_probe_required": application_required,
+            "application_probe_ok": app_ok,
+            "monitoring_alert_clear": monitoring_ok,
+        }
+    else:
+        functional_ok = application_probe(reads, incident, plan, config)
     return {
-        "symptom_ok": bool(signal and signal["health"] == "healthy"),
+        "symptom_ok": bool(monitoring_ok and signal and signal["health"] == "healthy"),
         "functional_ok": functional_ok,
         "fix_ok": fix_ok,
         "dependencies_ok": bool(
             asset and all(item and item["health"] == "healthy" for item in deps.values())
         ),
-        "details": {"signal": signal, "dependencies": deps, "targets": targets},
+        "details": {"signal": signal, "dependencies": deps, "targets": targets, **database_checks},
     }
 
 
@@ -676,7 +725,11 @@ def run_probe(db, job, incident, reads, config):
     recent = list(
         db.scalars(
             select(Probe)
-            .where(Probe.incident_id == incident.id, Probe.version == version)
+            .where(
+                Probe.incident_id == incident.id,
+                Probe.version == version,
+                Probe.sample >= payload.get("first_sample", 0),
+            )
             .order_by(Probe.sample.desc())
             .limit(3)
         )
@@ -697,7 +750,11 @@ def run_probe(db, job, incident, reads, config):
     elif deadline <= now():
         transition(db, incident, "needs_review", "verification_failed", "verifier")
         enqueue(
-            db, incident, "agent", f"verification_failed:{version}", trigger="verification_failed"
+            db,
+            incident,
+            "agent",
+            f"verification_failed:{version}:{payload.get('first_sample', 0)}",
+            trigger="verification_failed",
         )
     else:
         enqueue(

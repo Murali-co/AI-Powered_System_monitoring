@@ -11,7 +11,8 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
+from sqlalchemy.pool import NullPool
 
 ASSETS = ("orders", "inventory", "database", "scheduler")
 OPERATIONS = {
@@ -19,15 +20,15 @@ OPERATIONS = {
     "restore_orders": ("orders", {"configuration": "stable"}),
     "restart_inventory": ("inventory", {}),
 }
-ORDERS = "http://127.0.0.1:18081"
-INVENTORY = "http://127.0.0.1:18082"
+ORDERS = os.getenv("LAB_ORDERS_URL", "http://127.0.0.1:18081")
+INVENTORY = os.getenv("LAB_INVENTORY_URL", "http://127.0.0.1:18082")
 
 
 @lru_cache
 def database():
     return create_engine(
         os.environ.get("LAB_DATABASE_URL", "postgresql+psycopg://healing@127.0.0.1:55432/workload"),
-        pool_pre_ping=True,
+        poolclass=NullPool,
         connect_args={
             "connect_timeout": 2,
             "options": "-c statement_timeout=2000 -c lock_timeout=1000",
@@ -42,6 +43,10 @@ def http():
 
 def bootstrap():
     with database().begin() as db:
+        # The controller and supervisor can initialize a fresh workload database together.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended('healing.lab.bootstrap', 0))")
+        )
         db.execute(
             text("""
             CREATE TABLE IF NOT EXISTS lab_state (
@@ -119,13 +124,15 @@ def state(asset, db=None):
         return state(asset, connection)
 
 
-def database_ok():
+def database_health():
     try:
         with database().connect() as db:
             db.execute(text("SELECT id FROM lab_orders LIMIT 1"))
-        return True
+        return "healthy"
+    except ProgrammingError as exc:
+        return "failed" if getattr(exc.orig, "sqlstate", None) == "42P01" else "unknown"
     except SQLAlchemyError:
-        return False
+        return "unknown"
 
 
 def inventory_ok():
@@ -137,6 +144,12 @@ def inventory_ok():
 
 def runtime_generation(record):
     return int(os.getenv("LAB_RUNTIME_GENERATION", str(record["generation"])))
+
+
+@inventory.get("/health/live")
+@orders.get("/health/live")
+def workload_liveness():
+    return {"status": "live"}
 
 
 @inventory.get("/stock/lab-widget")
@@ -155,8 +168,9 @@ def orders_cause(record):
         return "local"
     if not inventory_ok():
         return "inventory"
-    if not database_ok():
-        return "database"
+    health = database_health()
+    if health != "healthy":
+        return "database" if health == "failed" else "unknown"
     return "none"
 
 
@@ -193,29 +207,42 @@ def app_signal(asset, record):
     try:
         response = http().get(endpoint)
         data = response.json()
+        if not isinstance(data, dict):
+            return "unknown", "unknown", record["generation"]
         if asset == "orders":
             cause = data.get("cause", "unknown")
         else:
             cause = "none" if response.is_success else "local"
         return (
-            "healthy" if response.is_success else "failed",
+            "healthy" if response.is_success else "unknown" if cause == "unknown" else "failed",
             cause,
             data.get("generation", max(0, record["generation"] - 1)),
         )
     except (httpx.HTTPError, ValueError):
-        return "failed", "local" if record["fault"] else "unknown", 0
+        return ("failed", "local", 0) if record["fault"] else ("unknown", "unknown", 0)
 
 
-def signal(asset):
+def signal(asset, record=None):
     if asset not in ASSETS:
         raise HTTPException(404, "Unknown lab asset")
-    record = state(asset)
+    try:
+        record = record if record is not None else state(asset)
+    except SQLAlchemyError:
+        return {
+            "asset_id": asset,
+            "health": "unknown",
+            "cause": "unknown",
+            "revision": 0,
+            "reason": "workload_state_unavailable",
+        }
     generation = record["generation"]
     if asset in {"orders", "inventory"}:
         health, cause, generation = app_signal(asset, record)
+    elif asset == "database":
+        health = database_health()
+        cause = {"healthy": "none", "failed": "local", "unknown": "unknown"}[health]
     else:
-        failed = not database_ok() if asset == "database" else record["fault"]
-        health, cause = ("failed", "local") if failed else ("healthy", "none")
+        health, cause = ("failed", "local") if record["fault"] else ("healthy", "none")
     return {
         "asset_id": asset,
         "health": health,
@@ -223,6 +250,7 @@ def signal(asset):
         "configuration": record["configuration"],
         "revision": record["revision"],
         "generation": generation,
+        "reason": "workload_health_unavailable" if health == "unknown" else None,
     }
 
 
@@ -253,8 +281,17 @@ def get_events(asset: str, request: Request, limit: int = Query(10, ge=1, le=20)
 @controller.get("/metrics")
 def metrics():
     values = ["# TYPE lab_asset_healthy gauge"]
+    try:
+        with database().connect() as db:
+            records = {
+                row["asset"]: dict(row)
+                for row in db.execute(text("SELECT * FROM lab_state")).mappings()
+            }
+    except SQLAlchemyError:
+        records = {}
     for asset in ASSETS:
-        healthy = int(signal(asset)["health"] == "healthy")
+        health = signal(asset, records[asset])["health"] if asset in records else "unknown"
+        healthy = "NaN" if health == "unknown" else int(health == "healthy")
         values.append(f'lab_asset_healthy{{asset_id="{asset}",environment="lab"}} {healthy}')
     return Response("\n".join(values) + "\n", media_type="text/plain; version=0.0.4")
 

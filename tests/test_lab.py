@@ -8,9 +8,9 @@ import pytest
 from healing.db import now
 
 pytestmark = pytest.mark.lab
-API = "http://127.0.0.1:18080"
-LAB = "http://127.0.0.1:18083"
-ORDERS = "http://127.0.0.1:18081"
+API = f"http://127.0.0.1:{os.getenv('HEALING_API_PORT', '18080')}"
+LAB = f"http://127.0.0.1:{os.getenv('LAB_CONTROLLER_PORT', '18083')}"
+ORDERS = f"http://127.0.0.1:{os.getenv('LAB_ORDERS_PORT', '18081')}"
 OPERATOR = {"Authorization": "Bearer local-operator-demo"}
 SECOND = {"Authorization": "Bearer local-second-demo"}
 ADMIN = {"Authorization": "Bearer local-admin-demo"}
@@ -209,11 +209,16 @@ def test_native_prometheus_alertmanager_webhook(lab):
 
     if os.getenv("HEALING_MONITOR_TEST") != "1":
         pytest.skip("start native monitoring and set HEALING_MONITOR_TEST=1")
-    monitor = "http://127.0.0.1:19090"
+    monitor = f"http://127.0.0.1:{os.getenv('HEALING_PROMETHEUS_PORT', '19090')}"
     assert lab.get(monitor + "/-/ready").is_success
-    assert lab.get("http://127.0.0.1:19093/-/ready").is_success
+    assert lab.get(
+        f"http://127.0.0.1:{os.getenv('HEALING_ALERTMANAGER_PORT', '19093')}/-/ready"
+    ).is_success
     assert "lab_asset_healthy" in lab.get(LAB + "/metrics").text
-    assert "healing_worker_jobs" in lab.get("http://127.0.0.1:18084/metrics").text
+    assert (
+        "healing_worker_jobs"
+        in lab.get(f"http://127.0.0.1:{os.getenv('SH_WORKER_METRICS_PORT', '18084')}/metrics").text
+    )
 
     def matching():
         data = lab.get(API + "/v1/incidents", headers=OPERATOR).raise_for_status().json()

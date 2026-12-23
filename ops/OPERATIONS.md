@@ -6,7 +6,7 @@
 | --- | --- |
 | Applications | Orders and Inventory direct health, supervised lab restart, independent test order, normalized production read/change contracts |
 | Deployments | Versioned lab configuration and operator-approved restore to the compatible stable revision |
-| Databases | Real PostgreSQL lab table access and connectivity signals, read and escalate |
+| Databases | Orders workload connectivity plus opt-in monitoring and authenticated recovery for `healing-build-db`. Database owner handles remediation. |
 | Scheduled work | Scheduler observation in the lab and normalized production read contract |
 | Hosts, networks, DNS, certificates, identity, queues and containers | Registered asset types and normalized HTTPS read contract. Service owners supply implementations and runbooks. |
 | Metrics and alerts | Prometheus health range query and authenticated Alertmanager webhook |
@@ -21,6 +21,13 @@ Run separate application, worker, gateway, PostgreSQL database, queue, credentia
 ```
 
 Issue an environment-wide `pause` grant separately for the on-call lead. Use independent approver subjects for high-impact actions. Fixture-based tests cover signature verification, issuer, audience, expiry and scoped grants. An organization's identity lifecycle and real OIDC connectivity need deployment verification.
+
+For shadow validation, set `SH_WRITES_ENABLED=false`, `SH_WRITE_ALLOWLIST=[]`, and leave `SH_CHANGE_ADAPTER_URL` and `SH_CHANGE_ADAPTER_TOKEN` empty. Provide `SH_DATABASE_URL`, `SH_INVENTORY_FILE`, `SH_OIDC_ISSUER`, `SH_OIDC_AUDIENCE`, `SH_OIDC_JWKS_URL`, `SH_SERVICE_MONITOR_TOKEN`, `SH_READ_ADAPTER_URL`, `SH_READ_ADAPTER_TOKEN`, `SH_PROBE_ADAPTER_URL`, `SH_PROBE_ADAPTER_TOKEN`, and the dedicated `SH_GATEWAY_URL`, `SH_GATEWAY_TOKEN`, and `SH_MODEL_ID`. Use `SH_VLLM_URL` and `SH_VLLM_KEY` to check catalog discovery. Set `SH_PROMETHEUS_URL` if the model needs metric history.
+
+1. Route a real Alertmanager firing event to `/v1/alerts` with `environment` and `asset_id` labels matching the inventory and a separate alert-only credential.
+2. Use the scoped OIDC identity to confirm the alert, diagnostic results, and recorded recommendation. Exercise one intentionally unavailable diagnostic source and confirm that it appears as missing or unknown evidence.
+3. Restore service and confirm the resolved webhook. Verify that the independent probe fails while functional service is unavailable and that three spaced successful samples resolve the incident once service recovers.
+4. Confirm that the incident has zero attempts, any approval request for the shadow proposal returns a conflict, and the change-adapter receives zero requests. Save anonymized incident and adapter records as deployment evidence.
 
 An inventory file is a JSON array of assets. Bind asset IDs to the stable environment inventory. Example:
 

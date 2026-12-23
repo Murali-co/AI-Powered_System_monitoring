@@ -1,12 +1,15 @@
 import json
 import os
+import shutil
 from datetime import UTC, datetime
 
 import httpx
 import streamlit as st
 
+from healing import laptop_metrics
+
 API = os.getenv("HEALING_API_URL", "http://127.0.0.1:18080").rstrip("/")
-VIEWS = ["Incident queue", "Incident detail", "Plan review", "Execution and recovery"]
+VIEWS = ["Incident queue", "Incident detail", "Plan review", "Execution and recovery", "Laptop health"]
 STATES = [
     "open",
     "investigating",
@@ -33,7 +36,12 @@ def request(method, path, **kwargs):
         response.raise_for_status()
         return response.json()
     except httpx.HTTPStatusError as exc:
-        st.error(exc.response.json().get("detail", "The API rejected the request."))
+        try:
+            body = exc.response.json()
+        except ValueError:
+            body = None
+        detail = body.get("detail") if isinstance(body, dict) else None
+        st.error(detail if isinstance(detail, str) else "The API rejected the request.")
     except (httpx.HTTPError, ValueError):
         st.error("The incident API is unavailable.")
 
@@ -75,6 +83,7 @@ def queue():
                         [
                             incident["severity"].upper(),
                             incident["environment"],
+                            incident["mode"].upper(),
                             incident["service"] or "Unknown service",
                             incident["status"].replace("_", " ").title(),
                         ]
@@ -152,13 +161,130 @@ def inspect(incident):
         ):
             st.json(item["data"])
             st.caption(item["id"])
+    diagnostics = next(
+        (item["data"] for item in incident["evidence"]
+         if item["kind"] == "laptop_triage" and "hardware_diagnostics" in item["data"]),
+        None,
+    )
+    if diagnostics:
+        st.subheader("Laptop diagnostics")
+        st.caption(diagnostics["next_check"])
+        for field, label in (
+            ("cpu_temperatures", "CPU temperature sensors"),
+            ("highest_cpu_processes", "Top processes by lifetime CPU usage"),
+            ("gpu_readings", "NVIDIA GPU readings"),
+            ("fan_readings", "Fan sensors"),
+            ("largest_rss_processes", "Processes by resident memory"),
+        ):
+            if field in diagnostics["hardware_diagnostics"]:
+                st.markdown(f"**{label}**")
+                values = diagnostics["hardware_diagnostics"][field]
+                if values:
+                    st.table(values)
+                else:
+                    st.caption("No readings available.")
+        if memory := diagnostics["hardware_diagnostics"].get("memory"):
+            with st.expander("Memory and swap evidence"):
+                st.json(memory)
+        if compute := diagnostics["hardware_diagnostics"].get("gpu_compute_processes"):
+            with st.expander("GPU compute processes"):
+                if compute["processes"]:
+                    st.table(compute["processes"])
+                else:
+                    st.caption("No GPU compute processes reported." if compute["status"] == "available"
+                               else "GPU process reporting is unavailable.")
+    disk_scan = next(
+        (item["data"]["disk_scan"] for item in incident["evidence"]
+         if item["kind"] == "laptop_triage" and "disk_scan" in item["data"]),
+        None,
+    )
+    if disk_scan:
+        st.subheader("Disk usage scan")
+        st.caption(f"Latest scan status: {disk_scan['scan_status'].replace('_', ' ')}")
+        capacity = disk_scan
+        capacity_label = "Capacity at scan time"
+        if not all(key in disk_scan for key in ("total_bytes", "used_bytes", "free_bytes")):
+            # The laptop view and API run on this same host. Use one current measurement
+            # rather than mixing current used space with historical capacity numbers.
+            try:
+                usage = shutil.disk_usage(disk_scan.get("filesystem", "/"))
+            except OSError:
+                capacity = None
+            else:
+                capacity = {
+                    "total_bytes": usage.total,
+                    "used_bytes": usage.used,
+                    "free_bytes": usage.free,
+                }
+                capacity_label = "Current capacity · the older scan omitted used space"
+        if capacity is None:
+            st.info("Current disk capacity is unavailable.")
+        else:
+            st.markdown(f"**{capacity_label}**")
+            total, used, available, reserved = st.columns(4)
+            total.metric("Total", laptop_metrics.gb(capacity["total_bytes"]))
+            used.metric("Used", laptop_metrics.gb(capacity["used_bytes"]))
+            available.metric("Available", laptop_metrics.gb(capacity["free_bytes"]))
+            reserved_bytes = max(
+                0, capacity["total_bytes"] - capacity["used_bytes"] - capacity["free_bytes"]
+            )
+            reserved.metric("Reserved", laptop_metrics.gb(reserved_bytes))
+            st.caption("Reserved space is unavailable to regular users.")
+        if disk_scan.get("largest_directories"):
+            st.table([
+                {"Directory": item["path"],
+                 "Allocated": laptop_metrics.gb(item["allocated_bytes"])}
+                for item in disk_scan["largest_directories"]
+            ])
+        else:
+            st.info("The scan returned no directory totals.")
+        if disk_scan["scan_status"] != "complete":
+            st.caption("Some directories may be missing because of permissions or the time limit.")
     st.subheader("Timeline")
     history(incident["id"])
 
 
 def review(incident):
     if not incident["plans"]:
-        st.info("The agent has not proposed a plan.")
+        diagnosis = next(
+            (item["data"] for item in incident["evidence"] if item["kind"] == "laptop_triage"),
+            None,
+        )
+        if diagnosis is None:
+            st.info("The agent has not proposed a plan.")
+            return
+
+        st.subheader("Operator investigation plan")
+        st.caption("Read-only review · no executable action proposed")
+        st.write(diagnosis.get("next_check", "Review current readings in Laptop health."))
+        metric = diagnosis.get("observed_metric")
+        if metric and metric.get("value") is not None and metric.get("limit") is not None:
+            st.write(
+                f"Captured reading: **{metric['value']:.2f}** · "
+                f"Configured limit: **{metric['limit']:g}** · "
+                f"Sustained duration: **{metric['duration']} seconds**"
+            )
+        scan = diagnosis.get("disk_scan")
+        if scan is not None:
+            st.markdown("**Review scanned directories**")
+            if scan.get("largest_directories"):
+                st.table([
+                    {"Directory": item["path"],
+                     "Allocated": laptop_metrics.gb(item["allocated_bytes"])}
+                    for item in scan["largest_directories"]
+                ])
+            if scan.get("scan_status") != "complete":
+                st.caption("The scan was incomplete. Confirm a candidate before taking action.")
+        elif details := diagnosis.get("hardware_diagnostics"):
+            with st.expander("Captured hardware evidence"):
+                st.json(details)
+        st.markdown("**Verify afterward**")
+        if diagnosis.get("alert_cleared"):
+            st.write("The threshold alert cleared. Confirm that the current reading remains normal.")
+        elif diagnosis.get("metric") == "disk_free":
+            st.write("Recheck available space on the same mount and confirm the alert clears.")
+        else:
+            st.write("Check the same metric in Laptop health and confirm the alert clears.")
         return
     versions = {plan["version"]: plan for plan in incident["plans"]}
     version = st.selectbox("Plan version", list(versions))
@@ -250,6 +376,9 @@ def main():
         return
     view = st.sidebar.radio("View", VIEWS, key="view")
     st.sidebar.button("Refresh data")
+    if view == "Laptop health":
+        laptop_metrics.render()
+        return
     if view == VIEWS[0]:
         queue()
         return

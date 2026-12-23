@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     oidc_jwks_url: str = ""
     service_monitor_token: SecretStr = SecretStr("")
     prometheus_url: str = ""
+    build_db_monitor_enabled: bool = False
+    build_db_host: str = Field(default="127.0.0.1", pattern=r"^[a-zA-Z0-9_.:-]+$")
+    build_db_port: int = Field(default=55438, ge=1, le=65535)
+    build_db_exporter_port: int = Field(default=19187, ge=1, le=65535)
+    build_db_recovery_url: SecretStr = SecretStr("")
+    build_db_application_probe_required: bool = False
     read_adapter_url: str = ""
     read_adapter_token: SecretStr = SecretStr("")
     change_adapter_url: str = ""

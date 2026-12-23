@@ -106,7 +106,17 @@ class OpenClaw:
         self.config = config
         self.http = client or httpx.Client(timeout=config.model_timeout, trust_env=False)
 
-    def turn(self, context, history=(), response_id=None, required=None):
+    def turn(
+        self,
+        context,
+        history=(),
+        response_id=None,
+        required=None,
+        *,
+        instructions=INSTRUCTIONS,
+        final_response_validator=None,
+    ):
+        """A custom final validator requires text and keeps the gateway continuation."""
         config = self.config
         tools = [
             {
@@ -130,7 +140,7 @@ class OpenClaw:
             "model": f"openclaw/{config.openclaw_agent}",
             "input": input_items,
             "tools": tools,
-            "instructions": INSTRUCTIONS,
+            "instructions": instructions,
             "user": f"incident:{context['incident_id']}",
             "max_output_tokens": 768,
         }
@@ -150,16 +160,20 @@ class OpenClaw:
                 response = self.http.post(
                     config.gateway_url.rstrip("/") + "/v1/responses", json=request, headers=headers
                 )
-                if response.status_code == 400 and response_id:
-                    return self.turn(context, history, required=required)
+                if response.status_code == 400 and response_id and final_response_validator is None:
+                    return self.turn(context, history, required=required, instructions=instructions)
                 response.raise_for_status()
             if len(response.content) > 64000:
                 raise ModelFailure("model_output_budget_exceeded")
             result = response.json()
+            if not isinstance(result.get("id"), str) or not result["id"]:
+                raise ModelFailure("invalid_model_output")
             if result.get("status") != "completed":
                 raise ModelFailure("incomplete_model_output")
             calls = [item for item in result["output"] if item["type"] == "function_call"]
             if calls:
+                if final_response_validator is not None:
+                    raise ModelFailure("repeated_tool_call")
                 if len(calls) != 1:
                     raise ModelFailure("one_tool_per_turn_required")
                 item = calls[0]
@@ -186,8 +200,9 @@ class OpenClaw:
                 for part in item.get("content", [])
                 if part["type"] == "output_text"
             ]
-            return Outcome.validate_json("".join(outputs)), result["id"], None
+            validate = final_response_validator or Outcome.validate_json
+            return validate("".join(outputs)), result["id"], None
         except httpx.HTTPError as exc:
             raise ModelFailure("model_unavailable") from exc
-        except (ValidationError, KeyError, TypeError, ValueError) as exc:
+        except (ValidationError, KeyError, TypeError, ValueError, AttributeError) as exc:
             raise ModelFailure("invalid_model_output") from exc

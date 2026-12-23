@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -134,3 +135,28 @@ def test_expired_plan_cannot_enqueue_execution(client, postgres, operator):
             db.scalar(select(Job).where(Job.incident_id == incident_id, Job.kind == "execute"))
             is None
         )
+
+
+def test_alert_batch_processes_firing_before_resolution_and_rejects_older_episode(client, operator):
+    monitor = {"Authorization": "Bearer local-monitor-demo"}
+    start = now()
+    firing = {
+        "status": "firing",
+        "fingerprint": uuid4().hex,
+        "startsAt": start.isoformat(),
+        "labels": {"environment": "lab", "asset_id": "orders"},
+    }
+    resolved = {
+        **firing,
+        "status": "resolved",
+        "endsAt": (start + timedelta(seconds=1)).isoformat(),
+    }
+    batch = client.post("/v1/alerts", headers=monitor, json={"alerts": [resolved, firing]})
+    first, second = batch.raise_for_status().json()["events"]
+    assert first["incident_id"] == second["incident_id"]
+    newer = {**firing, "startsAt": (start + timedelta(seconds=2)).isoformat()}
+    late = {**resolved, "endsAt": (start + timedelta(seconds=3)).isoformat()}
+    result = client.post("/v1/alerts", headers=monitor, json={"alerts": [newer, late]})
+    assert result.raise_for_status().json()["events"][1]["reason"] == "stale_resolution"
+    detail = client.get(f"/v1/incidents/{first['incident_id']}", headers=operator).json()
+    assert len([item for item in detail["evidence"] if item["kind"] == "alert"]) == 3

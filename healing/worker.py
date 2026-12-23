@@ -1,7 +1,9 @@
 import logging
+import signal
 from time import sleep
 
 from prometheus_client import start_http_server
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from healing.adapters import Reads
@@ -103,6 +105,16 @@ def once(config, reads, model, writes):
 def main():
     configure()
     config = settings()
+    running = True
+
+    def stop(*_):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    with engine().connect() as connection:
+        connection.execute(text("SELECT id FROM jobs LIMIT 1"))
     if config.worker_metrics_port:
         start_http_server(config.worker_metrics_port, addr=config.worker_metrics_host)
     reads = Reads(config)
@@ -114,7 +126,7 @@ def main():
         config.environment,
         config.rollout,
     )
-    while True:
+    while running:
         try:
             if not once(config, reads, model, writes):
                 sleep(0.35)

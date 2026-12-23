@@ -44,30 +44,26 @@ jobs:
         run: |
           .venv/bin/python scripts/native.py --no-ui > "$RUNNER_TEMP/healing-lab.log" 2>&1 &
           lab_pid=$!
-          trap 'kill "$lab_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$lab_pid" 2>/dev/null || true; wait "$lab_pid" || true' EXIT
           for try in $(seq 1 80); do
             if curl -fsS http://127.0.0.1:18080/health/ready && curl -fsS http://127.0.0.1:18083/health; then
               break
             fi
             sleep 0.25
           done
-          HEALING_LAB_TEST=1 uv run --locked python -m pytest -m lab -k 'not prometheus' -ra
+          HEALING_LAB_TEST=1 uv run --locked python -m pytest tests/test_lab.py -k 'not prometheus' -ra
           uv run --locked python -m healing.lab_cli reset
           kill "$lab_pid"
           wait "$lab_pid" || true
           trap - EXIT
-      - name: Check native monitor configurations
-        run: |
-          promtool check config ops/prometheus.yml
-          token_dir=$(mktemp -d)
-          cp ops/alertmanager.yml "$token_dir/"
-          printf '%s' local-monitor-demo > "$token_dir/alertmanager.token"
-          amtool check-config "$token_dir/alertmanager.yml"
+      - run: make check-monitoring
+      - name: Exercise independent PostgreSQL monitoring and authenticated recovery
+        run: HEALING_POSTGRES_MONITOR_TEST=1 uv run --locked python -m pytest tests/test_postgres_lab.py -s -ra
       - name: Exercise native Prometheus and Alertmanager delivery
         run: |
           .venv/bin/python scripts/native.py --monitoring --no-ui > "$RUNNER_TEMP/healing-monitor.log" 2>&1 &
           lab_pid=$!
-          trap 'kill "$lab_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$lab_pid" 2>/dev/null || true; wait "$lab_pid" || true' EXIT
           for try in $(seq 1 80); do
             if curl -fsS http://127.0.0.1:18083/health &&
                curl -fsS http://127.0.0.1:19090/-/ready &&

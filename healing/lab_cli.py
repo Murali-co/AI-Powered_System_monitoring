@@ -22,8 +22,12 @@ def main():
     parser.add_argument("scenario", choices=SCENARIOS)
     args = parser.parse_args()
     env = {**dotenv_values(".env"), **os.environ}
+    port = int(env.get("LAB_CONTROLLER_PORT", 18083))
+    origin = env.get("SH_LAB_ORIGIN") or f"http://127.0.0.1:{port}"
+    if "LAB_CONTROLLER_PORT" in env:
+        origin = f"http://127.0.0.1:{port}"
     response = httpx.post(
-        "http://127.0.0.1:18083/faults",
+        origin.rstrip("/") + "/faults",
         json={"scenario": args.scenario},
         headers={"Authorization": "Bearer " + env.get("LAB_ADMIN_TOKEN", "local-admin-demo")},
         timeout=4,

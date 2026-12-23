@@ -1,0 +1,21 @@
+groups:
+  - name: healing-build-db-monitoring
+    rules:
+      - alert: HealingBuildDbNotReady
+        expr: healing_build_db_ready{job="healing-build-db",environment="lab",asset_id="healing-build-db"} == 0
+          and on (job, instance, environment, asset_id)
+          up{job="healing-build-db",environment="lab",asset_id="healing-build-db"} == 1
+          and on (job, instance, environment, asset_id)
+          (time() - timestamp(healing_build_db_ready{job="healing-build-db",environment="lab",asset_id="healing-build-db"})) <= 15
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: healing-build-db readiness check is failing
+      - alert: HealingBuildDbExporterUnreachable
+        expr: up{job="healing-build-db",environment="lab",asset_id="healing-build-db"} == 0
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: healing-build-db monitoring is unavailable
