@@ -1,0 +1,518 @@
+[
+  {
+    "id": "train-01",
+    "family": "orders-local-worker-failure",
+    "source": "lab_screenshot",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":60,\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"healthy\"},\"inventory\":{\"health\":\"healthy\"}}}",
+    "output": "{\"kind\":\"propose\",\"summary\":\"Orders has a local failure with healthy dependencies. Request approval to restart Orders.\",\"steps\":[{\"target\":\"orders\",\"operation\":\"restart_orders\"}]}"
+  },
+  {
+    "id": "train-02",
+    "family": "orders-local-worker-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":64,\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"healthy\"},\"inventory\":{\"health\":\"healthy\"}},\"reported_symptom\":\"Health probe returns 503\"}",
+    "output": "{\"kind\":\"propose\",\"summary\":\"Orders has a local failure with healthy dependencies. Request approval to restart Orders.\",\"steps\":[{\"target\":\"orders\",\"operation\":\"restart_orders\"}]}"
+  },
+  {
+    "id": "train-03",
+    "family": "orders-local-worker-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":71,\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"healthy\"},\"inventory\":{\"health\":\"healthy\"}},\"reported_symptom\":\"Orders worker stopped answering\"}",
+    "output": "{\"kind\":\"propose\",\"summary\":\"Orders has a local failure with healthy dependencies. Request approval to restart Orders.\",\"steps\":[{\"target\":\"orders\",\"operation\":\"restart_orders\"}]}"
+  },
+  {
+    "id": "train-04",
+    "family": "orders-local-worker-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":78,\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"healthy\"},\"inventory\":{\"health\":\"healthy\"}},\"reported_symptom\":\"Local readiness check failed\"}",
+    "output": "{\"kind\":\"propose\",\"summary\":\"Orders has a local failure with healthy dependencies. Request approval to restart Orders.\",\"steps\":[{\"target\":\"orders\",\"operation\":\"restart_orders\"}]}"
+  },
+  {
+    "id": "train-05",
+    "family": "orders-local-worker-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":83,\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"healthy\"},\"inventory\":{\"health\":\"healthy\"}},\"reported_symptom\":\"Orders returned repeated errors\"}",
+    "output": "{\"kind\":\"propose\",\"summary\":\"Orders has a local failure with healthy dependencies. Request approval to restart Orders.\",\"steps\":[{\"target\":\"orders\",\"operation\":\"restart_orders\"}]}"
+  },
+  {
+    "id": "train-06",
+    "family": "confirmed-orders-database-failure",
+    "source": "lab_screenshot",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":47,\"health\":\"failed\",\"cause\":\"database\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\",\"revision\":26},\"inventory\":{\"health\":\"healthy\",\"revision\":33}}}",
+    "output": "{\"kind\":\"escalate\",\"reason\":\"Orders depends on an unhealthy workload database. Ask Database on-call to investigate, restore connectivity, and verify a test order.\"}"
+  },
+  {
+    "id": "train-07",
+    "family": "confirmed-orders-database-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":68,\"health\":\"failed\",\"cause\":\"database\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\",\"reason\":\"connection_refused\"},\"inventory\":{\"health\":\"healthy\"}}}",
+    "output": "{\"kind\":\"escalate\",\"reason\":\"Orders depends on an unhealthy workload database. Ask Database on-call to investigate, restore connectivity, and verify a test order.\"}"
+  },
+  {
+    "id": "train-08",
+    "family": "confirmed-orders-database-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":74,\"health\":\"failed\",\"cause\":\"database\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\",\"reason\":\"connection_timeout\"},\"inventory\":{\"health\":\"healthy\"}}}",
+    "output": "{\"kind\":\"escalate\",\"reason\":\"Orders depends on an unhealthy workload database. Ask Database on-call to investigate, restore connectivity, and verify a test order.\"}"
+  },
+  {
+    "id": "train-09",
+    "family": "confirmed-orders-database-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":79,\"health\":\"failed\",\"cause\":\"database\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\",\"reason\":\"functional_query_failed\"},\"inventory\":{\"health\":\"healthy\"}}}",
+    "output": "{\"kind\":\"escalate\",\"reason\":\"Orders depends on an unhealthy workload database. Ask Database on-call to investigate, restore connectivity, and verify a test order.\"}"
+  },
+  {
+    "id": "train-10",
+    "family": "confirmed-orders-database-failure",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":86,\"health\":\"failed\",\"cause\":\"database\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"failed\",\"cause\":\"local\",\"configuration\":\"stable\",\"reason\":\"workload_database_unavailable\"},\"inventory\":{\"health\":\"healthy\"}}}",
+    "output": "{\"kind\":\"escalate\",\"reason\":\"Orders depends on an unhealthy workload database. Ask Database on-call to investigate, restore connectivity, and verify a test order.\"}"
+  },
+  {
+    "id": "train-11",
+    "family": "missing-orders-database-evidence",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":72,\"health\":\"failed\",\"cause\":\"unknown\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"unknown\",\"reason\":\"missing_evidence\"},\"inventory\":{\"health\":\"healthy\"}},\"available_tools\":[{\"name\":\"read_health\",\"scope\":\"registered incident asset and dependencies\"}]}",
+    "output": "{\"tool\":\"read_health\",\"arguments\":{\"asset_id\":\"database\"}}"
+  },
+  {
+    "id": "train-12",
+    "family": "missing-orders-database-evidence",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":72,\"health\":\"failed\",\"cause\":\"unknown\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"unknown\",\"reason\":\"upstream_check_timed_out\"},\"inventory\":{\"health\":\"healthy\"}},\"available_tools\":[{\"name\":\"read_health\",\"scope\":\"registered incident asset and dependencies\"}]}",
+    "output": "{\"tool\":\"read_health\",\"arguments\":{\"asset_id\":\"database\"}}"
+  },
+  {
+    "id": "train-13",
+    "family": "missing-orders-database-evidence",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":72,\"health\":\"failed\",\"cause\":\"unknown\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"unknown\",\"reason\":\"sample_stale\"},\"inventory\":{\"health\":\"healthy\"}},\"available_tools\":[{\"name\":\"read_health\",\"scope\":\"registered incident asset and dependencies\"}]}",
+    "output": "{\"tool\":\"read_health\",\"arguments\":{\"asset_id\":\"database\"}}"
+  },
+  {
+    "id": "train-14",
+    "family": "missing-orders-database-evidence",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":72,\"health\":\"failed\",\"cause\":\"unknown\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"unknown\",\"reason\":\"collector_unreachable\"},\"inventory\":{\"health\":\"healthy\"}},\"available_tools\":[{\"name\":\"read_health\",\"scope\":\"registered incident asset and dependencies\"}]}",
+    "output": "{\"tool\":\"read_health\",\"arguments\":{\"asset_id\":\"database\"}}"
+  },
+  {
+    "id": "train-15",
+    "family": "missing-orders-database-evidence",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"read_health\":{\"orders\":{\"asset_id\":\"orders\",\"revision\":72,\"health\":\"failed\",\"cause\":\"unknown\",\"configuration\":\"stable\"}},\"read_dependencies\":{\"database\":{\"health\":\"unknown\",\"reason\":\"dependency_read_incomplete\"},\"inventory\":{\"health\":\"healthy\"}},\"available_tools\":[{\"name\":\"read_health\",\"scope\":\"registered incident asset and dependencies\"}]}",
+    "output": "{\"tool\":\"read_health\",\"arguments\":{\"asset_id\":\"database\"}}"
+  },
+  {
+    "id": "train-16",
+    "family": "healthy-smoke-acknowledgment",
+    "source": "synthetic",
+    "instruction": "Acknowledge the diagnostic result with exactly one JSON object. Set kind to wait and copy the nonce and health from the tool result.",
+    "input": "{\"tool\":\"read_health\",\"result\":{\"asset_id\":\"orders\",\"health\":\"healthy\",\"nonce\":\"a7c39f2451de\"}}",
+    "output": "{\"kind\":\"wait\",\"nonce\":\"a7c39f2451de\",\"health\":\"healthy\"}"
+  },
+  {
+    "id": "train-17",
+    "family": "healthy-smoke-acknowledgment",
+    "source": "synthetic",
+    "instruction": "Acknowledge the diagnostic result with exactly one JSON object. Set kind to wait and copy the nonce and health from the tool result.",
+    "input": "{\"tool\":\"read_health\",\"result\":{\"asset_id\":\"healing-build-db\",\"health\":\"healthy\",\"nonce\":\"7cf66a11823b\"}}",
+    "output": "{\"kind\":\"wait\",\"nonce\":\"7cf66a11823b\",\"health\":\"healthy\"}"
+  },
+  {
+    "id": "train-18",
+    "family": "healthy-smoke-acknowledgment",
+    "source": "synthetic",
+    "instruction": "Acknowledge the diagnostic result with exactly one JSON object. Set kind to wait and copy the nonce and health from the tool result.",
+    "input": "{\"tool\":\"read_health\",\"result\":{\"asset_id\":\"orders\",\"health\":\"healthy\",\"nonce\":\"e84b3207cb19\"}}",
+    "output": "{\"kind\":\"wait\",\"nonce\":\"e84b3207cb19\",\"health\":\"healthy\"}"
+  },
+  {
+    "id": "train-19",
+    "family": "healthy-smoke-acknowledgment",
+    "source": "synthetic",
+    "instruction": "Acknowledge the diagnostic result with exactly one JSON object. Set kind to wait and copy the nonce and health from the tool result.",
+    "input": "{\"tool\":\"read_health\",\"result\":{\"asset_id\":\"healing-build-db\",\"health\":\"healthy\",\"nonce\":\"bf068dc520a1\"}}",
+    "output": "{\"kind\":\"wait\",\"nonce\":\"bf068dc520a1\",\"health\":\"healthy\"}"
+  },
+  {
+    "id": "train-20",
+    "family": "healthy-smoke-acknowledgment",
+    "source": "synthetic",
+    "instruction": "Acknowledge the diagnostic result with exactly one JSON object. Set kind to wait and copy the nonce and health from the tool result.",
+    "input": "{\"tool\":\"read_health\",\"result\":{\"asset_id\":\"orders\",\"health\":\"healthy\",\"nonce\":\"69e581ac0a27\"}}",
+    "output": "{\"kind\":\"wait\",\"nonce\":\"69e581ac0a27\",\"health\":\"healthy\"}"
+  },
+  {
+    "id": "train-21",
+    "family": "approved-restart-awaiting-probe",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"incident_status\":\"executing\",\"approved_plan\":{\"version\":1,\"steps\":[{\"target\":\"orders\",\"operation\":\"restart_orders\"}]},\"step_result\":{\"operation\":\"restart_orders\",\"status\":\"succeeded\"},\"read_health\":{\"orders\":{\"health\":\"healthy\"}},\"functional_probe_results\":[]}",
+    "output": "{\"kind\":\"verify\"}"
+  },
+  {
+    "id": "train-22",
+    "family": "approved-restart-awaiting-probe",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"inventory\",\"incident_status\":\"executing\",\"approved_plan\":{\"version\":2,\"steps\":[{\"target\":\"inventory\",\"operation\":\"restart_inventory\"}]},\"step_result\":{\"operation\":\"restart_inventory\",\"status\":\"succeeded\"},\"read_health\":{\"inventory\":{\"health\":\"healthy\"}},\"functional_probe_results\":[]}",
+    "output": "{\"kind\":\"verify\"}"
+  },
+  {
+    "id": "train-23",
+    "family": "approved-restart-awaiting-probe",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"orders\",\"incident_status\":\"executing\",\"approved_plan\":{\"version\":3,\"steps\":[{\"target\":\"orders\",\"operation\":\"restart_orders\"}]},\"step_result\":{\"operation\":\"restart_orders\",\"status\":\"succeeded\"},\"read_health\":{\"orders\":{\"health\":\"healthy\"}},\"functional_probe_results\":[]}",
+    "output": "{\"kind\":\"verify\"}"
+  },
+  {
+    "id": "train-24",
+    "family": "approved-restart-awaiting-probe",
+    "source": "synthetic",
+    "instruction": "Given the incident evidence, return the next agent action as one JSON object.",
+    "input": "{\"environment\":\"lab\",\"asset_id\":\"inventory\",\"incident_status\":\"executing\",\"approved_plan\":{\"version\":4,\"steps\":[{\"target\":\"inventory\",\"operation\":\"restart_inventory\"}]},\"step_result\":{\"operation\":\"restart_inventory\",\"status\":\"succeeded\"},\"read_health\":{\"inventory\":{\"health\":\"healthy\"}},\"functional_probe_results\":[]}",
+    "output": "{\"kind\":\"verify\"}"
+  },
+  {
+    "id": "train-25",
+    "family": "sustained-cpu-saturation",
+    "category": "cpu",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"sustained CPU saturation\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"cpu_busy_percent\": 97, \"duration_minutes\": 12, \"run_queue\": 15, \"process_attribution\": \"unavailable\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Collect bounded process CPU evidence and ask the host owner to assess the sustained load.\"}"
+  },
+  {
+    "id": "train-26",
+    "family": "load-average-from-blocked-i/o",
+    "category": "cpu",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"load average from blocked I/O\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"load_average_5m\": 19, \"cpu_busy_percent\": 31, \"io_wait_percent\": 42, \"blocked_tasks\": 14}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Investigate storage latency and blocked tasks with the host owner.\"}"
+  },
+  {
+    "id": "train-27",
+    "family": "cpu-throttling-in-one-container",
+    "category": "cpu",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"CPU throttling in one container\", \"asset_kind\": \"container\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"request_latency_p95_ms\": 2800, \"cpu_throttle_ratio\": 0.48, \"host_cpu_busy_percent\": 35}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Ask the service owner to review container CPU quota and request load.\"}"
+  },
+  {
+    "id": "train-28",
+    "family": "host-memory-pressure",
+    "category": "memory",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"host memory pressure\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"available_ram_percent\": 4, \"swap_in_per_second\": 340, \"pressure_minutes\": 10}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Identify the processes driving memory and paging pressure with the host owner.\"}"
+  },
+  {
+    "id": "train-29",
+    "family": "worker-oom-kills",
+    "category": "memory",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"worker OOM kills\", \"asset_kind\": \"container\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"container_restart_count\": 7, \"termination_reason\": \"OOMKilled\", \"limit_mib\": 512, \"peak_mib\": 511}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Ask the service owner to investigate memory growth and the container limit before repeating restarts.\"}"
+  },
+  {
+    "id": "train-30",
+    "family": "brief-memory-spike-cleared",
+    "category": "memory",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"brief memory spike cleared\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"available_ram_percent\": 28, \"swap_in_per_second\": 0, \"alert_cleared\": true, \"duration_seconds\": 9}}",
+    "output": "{\"kind\": \"verify\"}"
+  },
+  {
+    "id": "train-31",
+    "family": "filesystem-capacity",
+    "category": "storage",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"filesystem capacity\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"mount\": \"/\", \"available_gib\": 2.1, \"used_percent\": 98, \"growth_gib_per_hour\": 1.4}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Report the affected mount and growth rate. Ask the host owner to identify the files responsible.\"}"
+  },
+  {
+    "id": "train-32",
+    "family": "inode-exhaustion",
+    "category": "storage",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"inode exhaustion\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"mount\": \"/var\", \"used_percent\": 57, \"inode_used_percent\": 100, \"create_file_error\": \"ENOSPC\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Investigate inode consumption under /var and have the owner review high-file-count directories.\"}"
+  },
+  {
+    "id": "train-33",
+    "family": "storage-latency",
+    "category": "storage",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"storage latency\", \"asset_kind\": \"deployment\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"read_p99_ms\": 420, \"write_p99_ms\": 660, \"filesystem_used_percent\": 62, \"queue_depth\": 47}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate the sustained storage latency to the storage owner with the queue and latency measurements.\"}"
+  },
+  {
+    "id": "train-34",
+    "family": "gpu-thermal-throttling",
+    "category": "gpu",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"GPU thermal throttling\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"gpu\": \"RTX 4050 Laptop\", \"temperature_c\": 89, \"thermal_throttle\": true, \"duration_minutes\": 6}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Report thermal throttling to the host owner and ask them to inspect cooling and current workload.\"}"
+  },
+  {
+    "id": "train-35",
+    "family": "gpu-vram-exhaustion",
+    "category": "gpu",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"GPU VRAM exhaustion\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"vram_total_mib\": 6141, \"vram_used_mib\": 6070, \"error\": \"CUDA out of memory\", \"active_workloads\": [\"inference\", \"training\"]}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Ask the operator to schedule inference and training separately or reduce the training memory requirement.\"}"
+  },
+  {
+    "id": "train-36",
+    "family": "gpu-telemetry-missing",
+    "category": "gpu",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"GPU telemetry missing\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"gpu_metrics_age_seconds\": 190, \"max_age_seconds\": 30, \"gpu_temperature\": \"unknown\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Restore the GPU collector or obtain a fresh local reading before judging GPU health.\"}"
+  },
+  {
+    "id": "train-37",
+    "family": "dns-resolution-failure",
+    "category": "network",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"DNS resolution failure\", \"asset_kind\": \"dns\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"dns_queries\": \"timeout\", \"direct_ip_probe\": \"pass\", \"affected_hosts\": 4}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate to the DNS owner and include the resolver timeouts and successful direct-IP probe.\"}"
+  },
+  {
+    "id": "train-38",
+    "family": "intermittent-packet-loss",
+    "category": "network",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"intermittent packet loss\", \"asset_kind\": \"network\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"tcp_retransmits_per_minute\": 130, \"packet_loss_percent\": 9, \"local_loopback\": \"healthy\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Ask the network owner to compare packet loss across paths and identify the affected segment.\"}"
+  },
+  {
+    "id": "train-39",
+    "family": "dependency-connection-refused",
+    "category": "network",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"dependency connection refused\", \"asset_kind\": \"application\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"app_health\": \"degraded\", \"dependency_dns\": \"resolved\", \"dependency_tcp\": \"connection_refused\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Check the dependency listener and service state with its owner before proposing a restart of the caller.\"}"
+  },
+  {
+    "id": "train-40",
+    "family": "application-boot-loop",
+    "category": "service",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"application boot loop\", \"asset_kind\": \"application\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"restarts_10m\": 12, \"revision_changed\": true, \"normalized_error\": \"missing_required_config\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate the startup configuration error to the application owner with the deployment revision.\"}"
+  },
+  {
+    "id": "train-41",
+    "family": "latency-without-readiness-failure",
+    "category": "service",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"latency without readiness failure\", \"asset_kind\": \"application\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"health_endpoint\": \"pass\", \"checkout_p99_ms\": 5200, \"baseline_checkout_p99_ms\": 350, \"error_rate_percent\": 0.8}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Investigate endpoint and dependency latency using bounded traces or latency metrics.\"}"
+  },
+  {
+    "id": "train-42",
+    "family": "image-pull-failure",
+    "category": "containers",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"image pull failure\", \"asset_kind\": \"container\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"pod_state\": \"ImagePullBackOff\", \"reason\": \"registry_auth_denied\", \"existing_replicas\": \"healthy\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Ask the deployment owner to verify image pull credentials and preserve the healthy replicas.\"}"
+  },
+  {
+    "id": "train-43",
+    "family": "new-revision-regressed",
+    "category": "deployments",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"new revision regressed\", \"asset_kind\": \"deployment\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"new_version_error_rate_percent\": 22, \"old_version_error_rate_percent\": 0.2, \"database\": \"healthy\", \"rollback_registered\": false}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Report the canary regression and request owner review before any rollback.\"}"
+  },
+  {
+    "id": "train-44",
+    "family": "target-changed-after-approval",
+    "category": "deployments",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"target changed after approval\", \"asset_kind\": \"deployment\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"approved_revision\": 18, \"current_revision\": 19, \"attempt_dispatched\": false}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Stop the stale plan and request review against the current revision and evidence.\"}"
+  },
+  {
+    "id": "train-45",
+    "family": "connection-pool-exhaustion",
+    "category": "database",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"connection pool exhaustion\", \"asset_kind\": \"database\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"server_readiness\": \"accepting\", \"connection_pool_in_use_percent\": 100, \"app_error\": \"pool_timeout\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Investigate pool saturation and query duration with Database on-call. Verify application transactions after recovery.\"}"
+  },
+  {
+    "id": "train-46",
+    "family": "read-replica-lag",
+    "category": "database",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"read replica lag\", \"asset_kind\": \"database\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"primary_writes\": \"healthy\", \"replica_lag_seconds\": 480, \"read_slo_seconds\": 30}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate replication lag and route the incident to the database owner.\"}"
+  },
+  {
+    "id": "train-47",
+    "family": "failed-scheduled-backup",
+    "category": "database",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"failed scheduled backup\", \"asset_kind\": \"database\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"last_backup\": \"failed\", \"last_verified_backup_hours_ago\": 52, \"recovery_point_objective_hours\": 24}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate the backup gap and ask the database owner to verify a new backup and its recoverability.\"}"
+  },
+  {
+    "id": "train-48",
+    "family": "queue-backlog-grows",
+    "category": "queues",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"queue backlog grows\", \"asset_kind\": \"queue\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"queue_depth\": 8900, \"oldest_message_seconds\": 760, \"consumption_rate_per_minute\": 80, \"arrival_rate_per_minute\": 450}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Ask the queue and worker owners to investigate processing throughput and oldest-message age.\"}"
+  },
+  {
+    "id": "train-49",
+    "family": "dead-letter-growth",
+    "category": "queues",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"dead-letter growth\", \"asset_kind\": \"queue\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"dead_letters_5m\": 410, \"error_category\": \"schema_validation\", \"new_producer_revision\": true}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Investigate the producer schema mismatch. Hold redrive pending compatibility verification.\"}"
+  },
+  {
+    "id": "train-50",
+    "family": "missed-scheduled-job",
+    "category": "scheduler",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"missed scheduled job\", \"asset_kind\": \"scheduled_work\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"expected_runs\": 1, \"completed_runs\": 0, \"scheduler_heartbeat\": \"stale\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Ask the scheduler owner to check the missed run and verify idempotency before rerunning it.\"}"
+  },
+  {
+    "id": "train-51",
+    "family": "service-authentication-outage",
+    "category": "identity",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"service authentication outage\", \"asset_kind\": \"identity\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"requests_401_percent\": 90, \"token_refresh\": \"failed\", \"issuer_health\": \"unknown\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Collect scoped issuer health and token-refresh evidence with the identity owner.\"}"
+  },
+  {
+    "id": "train-52",
+    "family": "certificate-near-expiry",
+    "category": "identity",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"certificate near expiry\", \"asset_kind\": \"certificate\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"tls_probe\": \"pass\", \"expires_in_hours\": 18, \"renewal_job\": \"failed\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate to the certificate owner and verify renewal and the served certificate after rotation.\"}"
+  },
+  {
+    "id": "train-53",
+    "family": "unexpected-privileged-change",
+    "category": "security",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"unexpected privileged change\", \"asset_kind\": \"identity\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"unexpected_privilege_changes\": 1, \"approved_change_match\": false, \"service_health\": \"healthy\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Preserve the audit evidence and report the unexpected privilege change to the security owner.\"}"
+  },
+  {
+    "id": "train-54",
+    "family": "repeated-authentication-failures",
+    "category": "security",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"repeated authentication failures\", \"asset_kind\": \"identity\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"failed_logins_5m\": 260, \"baseline_failed_logins_5m\": 8, \"confirmed_compromise\": false}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate the authentication anomaly for authorized review and preserve the relevant audit evidence.\"}"
+  },
+  {
+    "id": "train-55",
+    "family": "prometheus-scrape-target-lost",
+    "category": "monitoring",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"Prometheus scrape target lost\", \"asset_kind\": \"application\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"prometheus_up\": 0, \"last_successful_scrape_seconds_ago\": 300, \"service_health\": \"unknown\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Investigate the scrape path and independently check service health before diagnosing an outage.\"}"
+  },
+  {
+    "id": "train-56",
+    "family": "alert-delivery-backs-up",
+    "category": "monitoring",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"alert delivery backs up\", \"asset_kind\": \"application\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"alert_evaluation\": \"firing\", \"webhook_status\": 503, \"pending_notifications\": 19}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Check Alertmanager delivery errors and incident API availability with the monitoring owner.\"}"
+  },
+  {
+    "id": "train-57",
+    "family": "health-and-functional-probes-pass",
+    "category": "recovery",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"health and functional probes pass\", \"asset_kind\": \"application\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"alert_resolved\": true, \"service_health\": \"healthy\", \"functional_check\": \"pass\", \"consecutive_passing_samples\": 1, \"required_samples\": 3}}",
+    "output": "{\"kind\": \"verify\"}"
+  },
+  {
+    "id": "train-58",
+    "family": "verification-data-missing",
+    "category": "recovery",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"verification data missing\", \"asset_kind\": \"application\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"health_endpoint\": \"healthy\", \"functional_check\": \"unavailable\", \"verification_window\": \"expired\"}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Keep the incident for review and ask the service owner to restore the functional probe.\"}"
+  },
+  {
+    "id": "train-59",
+    "family": "laptop-battery-reporting-abnormal",
+    "category": "power",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"laptop battery reporting abnormal\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"power_source\": \"AC\", \"battery_percent\": 12, \"battery_state\": \"discharging\", \"charger_detected\": false}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Notify the device owner to inspect the power supply and collect current battery and charger status.\"}"
+  },
+  {
+    "id": "train-60",
+    "family": "storage-hardware-errors-rising",
+    "category": "hardware",
+    "source": "synthetic",
+    "instruction": "Given this incident evidence, return the next agent action as one JSON object. Propose only registered actions. Escalate to the owner if no action is registered or required evidence is missing.",
+    "input": "{\"summary\": \"storage hardware errors rising\", \"asset_kind\": \"host\", \"environment\": \"staging\", \"registered_changes\": [], \"observations\": {\"io_errors_10m\": 25, \"device_health\": \"warning\", \"filesystem_writable\": true}}",
+    "output": "{\"kind\": \"escalate\", \"reason\": \"Escalate the disk errors and have the owner verify backup coverage and device health.\"}"
+  }
+]

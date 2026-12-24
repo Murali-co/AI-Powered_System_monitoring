@@ -1,0 +1,10 @@
+{
+  "incident_pilot_train": {
+    "file_name": "train.json",
+    "formatting": "alpaca"
+  },
+  "incident_pilot_evaluation": {
+    "file_name": "evaluation.json",
+    "formatting": "alpaca"
+  }
+}

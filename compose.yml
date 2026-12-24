@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: healing
+      POSTGRES_PASSWORD: healing-local
+      POSTGRES_DB: healing
+    volumes:
+      - incident-db:/var/lib/postgresql/data
+      - ./ops/compose-init.sql:/docker-entrypoint-initdb.d/10-workload.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U healing -d healing"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  lab:
+    build: .
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SH_DATABASE_URL: postgresql+psycopg://healing:healing-local@postgres:5432/healing
+      LAB_DATABASE_URL: postgresql+psycopg://healing:healing-local@postgres:5432/workload
+      HEALING_LAB_LISTEN_HOST: 0.0.0.0
+      SH_MODE: replay
+      SH_BUILD_DB_MONITOR_ENABLED: "false"
+    volumes:
+      - monitor-state:/app/artifacts
+    ports:
+      - "127.0.0.1:${COMPOSE_API_PORT:-18080}:18080"
+      - "127.0.0.1:${COMPOSE_UI_PORT:-8501}:8501"
+      - "127.0.0.1:${COMPOSE_PROMETHEUS_PORT:-19090}:19090"
+      - "127.0.0.1:${COMPOSE_ALERTMANAGER_PORT:-19093}:19093"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          from urllib.request import urlopen;
+          [urlopen(f'http://127.0.0.1:{port}{path}', timeout=2).close()
+          for port, path in [(18080, '/health/ready'), (8501, '/_stcore/health'),
+          (19090, '/-/ready'), (19093, '/-/ready')]]
+      interval: 3s
+      timeout: 9s
+      retries: 20
+      start_period: 10s
+    stop_grace_period: 12s
+volumes:
+  incident-db:
+  monitor-state:

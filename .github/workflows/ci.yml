@@ -1,0 +1,84 @@
+name: Native verification
+on:
+  push:
+    branches: [main, "integration/**", "feat/**", "test/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      SH_PROBE_INTERVAL: "1"
+      SH_PROBE_WINDOW: "11"
+      HEALING_TEST_DATABASE_URL: postgresql+psycopg://healing@127.0.0.1:55432/healing_test
+      HEALING_DRILL_ADMIN_URL: postgresql+psycopg://healing@127.0.0.1:55432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Run native PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16 prometheus prometheus-alertmanager
+          pg_bin=/usr/lib/postgresql/16/bin
+          pg_data="$RUNNER_TEMP/healing-pg"
+          echo "$pg_bin" >> "$GITHUB_PATH"
+          "$pg_bin/initdb" -D "$pg_data" -U healing --auth=trust
+          if ! "$pg_bin/pg_ctl" -D "$pg_data" -l "$RUNNER_TEMP/healing-pg.log" \
+            -o "-h 127.0.0.1 -p 55432 -k $RUNNER_TEMP" start; then
+            cat "$RUNNER_TEMP/healing-pg.log"
+            exit 1
+          fi
+          for database in healing healing_test workload; do
+            "$pg_bin/createdb" -h 127.0.0.1 -p 55432 -U healing "$database"
+          done
+      - run: make lint
+      - run: uv run --locked python -m pytest -m "not lab" -ra
+      - run: make benchmark restore-drill
+      - name: Run lab scenarios with real service and database state
+        run: |
+          .venv/bin/python scripts/native.py --no-ui > "$RUNNER_TEMP/healing-lab.log" 2>&1 &
+          lab_pid=$!
+          trap 'kill "$lab_pid" 2>/dev/null || true; wait "$lab_pid" || true' EXIT
+          for try in $(seq 1 80); do
+            if curl -fsS http://127.0.0.1:18080/health/ready && curl -fsS http://127.0.0.1:18083/health; then
+              break
+            fi
+            sleep 0.25
+          done
+          HEALING_LAB_TEST=1 uv run --locked python -m pytest tests/test_lab.py -k 'not prometheus' -ra
+          uv run --locked python -m healing.lab_cli reset
+          kill "$lab_pid"
+          wait "$lab_pid" || true
+          trap - EXIT
+      - run: make check-monitoring
+      - name: Exercise independent PostgreSQL monitoring and authenticated recovery
+        run: HEALING_POSTGRES_MONITOR_TEST=1 uv run --locked python -m pytest tests/test_postgres_lab.py -s -ra
+      - name: Exercise native Prometheus and Alertmanager delivery
+        run: |
+          .venv/bin/python scripts/native.py --monitoring --no-ui > "$RUNNER_TEMP/healing-monitor.log" 2>&1 &
+          lab_pid=$!
+          trap 'kill "$lab_pid" 2>/dev/null || true; wait "$lab_pid" || true' EXIT
+          for try in $(seq 1 80); do
+            if curl -fsS http://127.0.0.1:18083/health &&
+               curl -fsS http://127.0.0.1:19090/-/ready &&
+               curl -fsS http://127.0.0.1:19093/-/ready; then
+              break
+            fi
+            sleep 0.25
+          done
+          HEALING_LAB_TEST=1 HEALING_MONITOR_TEST=1 uv run --locked python -m pytest -k prometheus -ra
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replay-verification
+          path: |
+            artifacts/benchmark
+            ${{ runner.temp }}/healing-pg.log
+            ${{ runner.temp }}/healing-lab.log
+            ${{ runner.temp }}/healing-monitor.log
