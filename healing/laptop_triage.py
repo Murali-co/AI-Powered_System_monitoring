@@ -23,7 +23,10 @@ def memory_consumers():
     try:
         result = subprocess.run(
             ["ps", "-eo", "pid=,rss=,comm=", "--sort=-rss"],
-            capture_output=True, text=True, timeout=1, check=True,
+            capture_output=True,
+            text=True,
+            timeout=1,
+            check=True,
         )
     except (OSError, subprocess.SubprocessError):
         return []
@@ -32,8 +35,9 @@ def memory_consumers():
         fields = line.split(maxsplit=2)
         if len(fields) == 3 and fields[0].isdigit() and fields[1].isdigit():
             pid, rss, name = fields
-            processes.append({"pid": int(pid), "rss_mib": round(int(rss) / 1024, 1),
-                              "process": name[:80]})
+            processes.append(
+                {"pid": int(pid), "rss_mib": round(int(rss) / 1024, 1), "process": name[:80]}
+            )
     return processes
 
 
@@ -41,7 +45,10 @@ def cpu_consumers():
     try:
         result = subprocess.run(
             ["ps", "-eo", "pid=,pcpu=,comm=", "--sort=-pcpu"],
-            capture_output=True, text=True, timeout=1, check=True,
+            capture_output=True,
+            text=True,
+            timeout=1,
+            check=True,
         )
     except (OSError, subprocess.SubprocessError):
         return []
@@ -54,17 +61,24 @@ def cpu_consumers():
             cpu = float(fields[1])
         except ValueError:
             continue
-        processes.append({"pid": int(fields[0]), "lifetime_cpu_pct": cpu,
-                          "process": fields[2][:80]})
+        processes.append(
+            {"pid": int(fields[0]), "lifetime_cpu_pct": cpu, "process": fields[2][:80]}
+        )
     return processes
 
 
 def gpu_compute_processes():
     try:
         result = subprocess.run(
-            ["nvidia-smi", "--query-compute-apps=pid,process_name,used_gpu_memory",
-             "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=1.5, check=True,
+            [
+                "nvidia-smi",
+                "--query-compute-apps=pid,process_name,used_gpu_memory",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=True,
         )
     except (OSError, subprocess.SubprocessError):
         return {"status": "unavailable", "processes": []}
@@ -72,8 +86,13 @@ def gpu_compute_processes():
     for row in csv.reader(result.stdout.splitlines()):
         if len(row) == 3 and row[0].strip().isdigit():
             pid, name, memory = (value.strip() for value in row)
-            processes.append({"pid": int(pid), "process": os.path.basename(name)[:80],
-                              "vram_mib": int(memory) if memory.isdigit() else None})
+            processes.append(
+                {
+                    "pid": int(pid),
+                    "process": os.path.basename(name)[:80],
+                    "vram_mib": int(memory) if memory.isdigit() else None,
+                }
+            )
     return {"status": "available", "processes": processes[:8]}
 
 
@@ -123,9 +142,10 @@ def root_disk_usage(root="/", timeout=5):
     usage = shutil.disk_usage(root)
     try:
         result = subprocess.run(
-            ["du", "--one-file-system", "--max-depth=1", "--block-size=1",
-             "--null", "--", root],
-            capture_output=True, timeout=timeout, check=False,
+            ["du", "--one-file-system", "--max-depth=1", "--block-size=1", "--null", "--", root],
+            capture_output=True,
+            timeout=timeout,
+            check=False,
         )
         raw = result.stdout
         status = "complete" if result.returncode == 0 else "partial"
@@ -162,8 +182,11 @@ def collect(alert, summary, cleared=False):
     check = CHECKS.get(metric, "Review current readings in Laptop health.")
     if metric in METRICS:
         snapshot = load_json(STATUS, {})
-        data.update(metric=metric, sampled_at=snapshot.get("sampled_at"),
-                    observed_metric=snapshot.get("metrics", {}).get(metric))
+        data.update(
+            metric=metric,
+            sampled_at=snapshot.get("sampled_at"),
+            observed_metric=snapshot.get("metrics", {}).get(metric),
+        )
     if metric in METRICS and metric != "disk_free" and not cleared:
         data["hardware_diagnostics"] = hardware_diagnostics(metric)
     if metric == "disk_free" and not cleared:

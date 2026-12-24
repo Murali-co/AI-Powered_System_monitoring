@@ -9,7 +9,13 @@ import streamlit as st
 from healing import laptop_metrics
 
 API = os.getenv("HEALING_API_URL", "http://127.0.0.1:18080").rstrip("/")
-VIEWS = ["Incident queue", "Incident detail", "Plan review", "Execution and recovery", "Laptop health"]
+VIEWS = [
+    "Incident queue",
+    "Incident detail",
+    "Plan review",
+    "Execution and recovery",
+    "Laptop health",
+]
 STATES = [
     "open",
     "investigating",
@@ -162,8 +168,11 @@ def inspect(incident):
             st.json(item["data"])
             st.caption(item["id"])
     diagnostics = next(
-        (item["data"] for item in incident["evidence"]
-         if item["kind"] == "laptop_triage" and "hardware_diagnostics" in item["data"]),
+        (
+            item["data"]
+            for item in incident["evidence"]
+            if item["kind"] == "laptop_triage" and "hardware_diagnostics" in item["data"]
+        ),
         None,
     )
     if diagnostics:
@@ -191,11 +200,17 @@ def inspect(incident):
                 if compute["processes"]:
                     st.table(compute["processes"])
                 else:
-                    st.caption("No GPU compute processes reported." if compute["status"] == "available"
-                               else "GPU process reporting is unavailable.")
+                    st.caption(
+                        "No GPU compute processes reported."
+                        if compute["status"] == "available"
+                        else "GPU process reporting is unavailable."
+                    )
     disk_scan = next(
-        (item["data"]["disk_scan"] for item in incident["evidence"]
-         if item["kind"] == "laptop_triage" and "disk_scan" in item["data"]),
+        (
+            item["data"]["disk_scan"]
+            for item in incident["evidence"]
+            if item["kind"] == "laptop_triage" and "disk_scan" in item["data"]
+        ),
         None,
     )
     if disk_scan:
@@ -231,11 +246,15 @@ def inspect(incident):
             reserved.metric("Reserved", laptop_metrics.gb(reserved_bytes))
             st.caption("Reserved space is unavailable to regular users.")
         if disk_scan.get("largest_directories"):
-            st.table([
-                {"Directory": item["path"],
-                 "Allocated": laptop_metrics.gb(item["allocated_bytes"])}
-                for item in disk_scan["largest_directories"]
-            ])
+            st.table(
+                [
+                    {
+                        "Directory": item["path"],
+                        "Allocated": laptop_metrics.gb(item["allocated_bytes"]),
+                    }
+                    for item in disk_scan["largest_directories"]
+                ]
+            )
         else:
             st.info("The scan returned no directory totals.")
         if disk_scan["scan_status"] != "complete":
@@ -268,11 +287,15 @@ def review(incident):
         if scan is not None:
             st.markdown("**Review scanned directories**")
             if scan.get("largest_directories"):
-                st.table([
-                    {"Directory": item["path"],
-                     "Allocated": laptop_metrics.gb(item["allocated_bytes"])}
-                    for item in scan["largest_directories"]
-                ])
+                st.table(
+                    [
+                        {
+                            "Directory": item["path"],
+                            "Allocated": laptop_metrics.gb(item["allocated_bytes"]),
+                        }
+                        for item in scan["largest_directories"]
+                    ]
+                )
             if scan.get("scan_status") != "complete":
                 st.caption("The scan was incomplete. Confirm a candidate before taking action.")
         elif details := diagnosis.get("hardware_diagnostics"):
@@ -280,7 +303,9 @@ def review(incident):
                 st.json(details)
         st.markdown("**Verify afterward**")
         if diagnosis.get("alert_cleared"):
-            st.write("The threshold alert cleared. Confirm that the current reading remains normal.")
+            st.write(
+                "The threshold alert cleared. Confirm that the current reading remains normal."
+            )
         elif diagnosis.get("metric") == "disk_free":
             st.write("Recheck available space on the same mount and confirm the alert clears.")
         else:

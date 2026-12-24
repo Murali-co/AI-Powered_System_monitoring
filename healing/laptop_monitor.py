@@ -1,4 +1,5 @@
 """Local laptop alert monitor. Run separately from the Streamlit process."""
+
 import json
 import math
 import os
@@ -60,9 +61,12 @@ def load_rules():
         duration = rule["duration"]
         if (
             type(rule["enabled"]) is not bool
-            or type(limit) not in (int, float) or not math.isfinite(limit) or limit < 0
+            or type(limit) not in (int, float)
+            or not math.isfinite(limit)
+            or limit < 0
             or (METRICS[metric][1] == "%" and limit > 100)
-            or type(duration) is not int or not 0 <= duration <= 3600
+            or type(duration) is not int
+            or not 0 <= duration <= 3600
         ):
             raise ValueError(f"Invalid laptop alert rule: {metric}")
     return defaults
@@ -106,12 +110,18 @@ class Condition:
         if self.event is None:
             self.event = {
                 "status": "firing",
-                "labels": {"environment": "lab", "asset_id": "laptop",
-                           "alertname": f"laptop_{metric}", "severity": "warning"},
-                "annotations": {"summary": (
-                    f"{label}: {value:.1f} {unit} is {direction} the configured "
-                    f"limit of {rule['limit']:g} {unit} for {rule['duration']} seconds"
-                )},
+                "labels": {
+                    "environment": "lab",
+                    "asset_id": "laptop",
+                    "alertname": f"laptop_{metric}",
+                    "severity": "warning",
+                },
+                "annotations": {
+                    "summary": (
+                        f"{label}: {value:.1f} {unit} is {direction} the configured "
+                        f"limit of {rule['limit']:g} {unit} for {rule['duration']} seconds"
+                    )
+                },
                 "fingerprint": f"laptop:{metric}",
                 "startsAt": timestamp,
             }
@@ -126,15 +136,17 @@ def samples(previous):
     current = hardware.cpu_times()
     cpu = None
     if previous and current and current[0] > previous[0]:
-        cpu = min(100.0, max(0.0, 100 * (
-            1 - (current[1] - previous[1]) / (current[0] - previous[0])
-        )))
+        cpu = min(
+            100.0, max(0.0, 100 * (1 - (current[1] - previous[1]) / (current[0] - previous[0])))
+        )
     memory = hardware.ram_usage()
     graphics = hardware.gpu_metrics()
 
     def gpu_max(key):
-        return max((value for row in graphics
-                    if (value := hardware.number(row[key])) is not None), default=None)
+        return max(
+            (value for row in graphics if (value := hardware.number(row[key])) is not None),
+            default=None,
+        )
 
     vram = []
     for row in graphics:
@@ -163,6 +175,7 @@ def main():
     conditions = {metric: Condition() for metric in METRICS}
     delivered = {}
     with httpx.Client(timeout=3, trust_env=False) as client:
+
         def publish(event):
             label = event["labels"]["alertname"]
             key = event["status"], event["startsAt"]
@@ -187,10 +200,14 @@ def main():
             for metric, value in readings.items():
                 rule = rules[metric]
                 try:
-                    status = conditions[metric].evaluate(metric, rule, value, tick, timestamp, publish)
+                    status = conditions[metric].evaluate(
+                        metric, rule, value, tick, timestamp, publish
+                    )
                 except httpx.HTTPError as exc:
                     status = "Delivery retry"
-                    print(f"{metric}: incident API delivery failed ({type(exc).__name__})", flush=True)
+                    print(
+                        f"{metric}: incident API delivery failed ({type(exc).__name__})", flush=True
+                    )
                 snapshot[metric] = {"value": value, "status": status, **rule}
             save_json(STATUS, {"sampled_at": timestamp, "metrics": snapshot})
             sleep(2)

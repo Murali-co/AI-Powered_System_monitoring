@@ -37,17 +37,24 @@ def cpu_temperatures(root=Path("/sys/class/hwmon")):
 
 
 GPU_FIELDS = (
-    "name", "temperature.gpu", "utilization.gpu", "memory.used",
-    "memory.total", "fan.speed", "power.draw",
+    "name",
+    "temperature.gpu",
+    "utilization.gpu",
+    "memory.used",
+    "memory.total",
+    "fan.speed",
+    "power.draw",
 )
 
 
 def gpu_metrics():
     try:
         result = subprocess.run(
-            ["nvidia-smi", "--query-gpu=" + ",".join(GPU_FIELDS),
-             "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=1.5, check=True,
+            ["nvidia-smi", "--query-gpu=" + ",".join(GPU_FIELDS), "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=True,
         )
     except (OSError, subprocess.SubprocessError):
         return []
@@ -109,7 +116,6 @@ def gb(value):
     return "Unavailable" if value is None else f"{value / 1_000_000_000:.2f} GB"
 
 
-
 def render():
     st.title("Laptop health")
     rules = laptop_monitor.load_rules()
@@ -120,13 +126,19 @@ def render():
                 enabled, limit, duration = st.columns(3)
                 rule["enabled"] = enabled.checkbox(label, value=rule["enabled"], key=metric)
                 rule["limit"] = limit.number_input(
-                    f"Alert {direction} ({unit})", min_value=0.0,
-                    max_value=100.0 if unit == "%" else None, value=float(rule["limit"]),
-                    step=step, key=metric + "_limit",
+                    f"Alert {direction} ({unit})",
+                    min_value=0.0,
+                    max_value=100.0 if unit == "%" else None,
+                    value=float(rule["limit"]),
+                    step=step,
+                    key=metric + "_limit",
                 )
                 rule["duration"] = duration.number_input(
-                    "Sustained seconds", min_value=0, max_value=3600,
-                    value=rule["duration"], key=metric + "_duration",
+                    "Sustained seconds",
+                    min_value=0,
+                    max_value=3600,
+                    value=rule["duration"],
+                    key=metric + "_duration",
                 )
             if st.form_submit_button("Save alert settings"):
                 laptop_monitor.save_json(laptop_monitor.SETTINGS, rules)
@@ -148,10 +160,12 @@ def render():
         for heading, readings in (("CPU sensors", cpu), ("NVIDIA GPU", gpu)):
             st.markdown(f"**{heading}**")
             if readings:
-                st.table([
-                    {"Sensor": label, "Temperature (°C)": value, "Source": source}
-                    for label, value, source in readings
-                ])
+                st.table(
+                    [
+                        {"Sensor": label, "Temperature (°C)": value, "Source": source}
+                        for label, value, source in readings
+                    ]
+                )
             else:
                 st.info(f"No readable {heading} temperature on this host.")
 
@@ -191,15 +205,19 @@ def render():
                 used = number(row["memory.used"])
                 total = number(row["memory.total"])
                 available = max(0, total - used) if total is not None and used is not None else None
-                rows.append({
-                    "GPU": row["name"],
-                    "GPU usage (%)": number(row["utilization.gpu"]),
-                    "VRAM used": gb(used * 1024**2 if used is not None else None),
-                    "VRAM total": gb(total * 1024**2 if total is not None else None),
-                    "VRAM available": gb(available * 1024**2 if available is not None else None),
-                    "GPU fan (%)": number(row["fan.speed"]),
-                    "GPU power (W)": number(row["power.draw"]),
-                })
+                rows.append(
+                    {
+                        "GPU": row["name"],
+                        "GPU usage (%)": number(row["utilization.gpu"]),
+                        "VRAM used": gb(used * 1024**2 if used is not None else None),
+                        "VRAM total": gb(total * 1024**2 if total is not None else None),
+                        "VRAM available": gb(
+                            available * 1024**2 if available is not None else None
+                        ),
+                        "GPU fan (%)": number(row["fan.speed"]),
+                        "GPU power (W)": number(row["power.draw"]),
+                    }
+                )
             st.table(rows)
             st.caption("Source: nvidia-smi. Blank values are unavailable from the driver.")
 
@@ -212,17 +230,19 @@ def render():
         st.caption(f"Monitor sample: {sampled.astimezone():%H:%M:%S %Z}")
         if (datetime.now().astimezone() - sampled).total_seconds() > 15:
             st.warning("Monitor data is stale. Check the laptop monitor process.")
-        st.table([
-            {
-                "Metric": laptop_monitor.METRICS[metric][0],
-                "Reading": item["value"],
-                "Unit": laptop_monitor.METRICS[metric][1],
-                "Limit": item["limit"],
-                "Alert when": laptop_monitor.METRICS[metric][2],
-                "Sustained seconds": item["duration"],
-                "Status": item["status"],
-            }
-            for metric, item in snapshot["metrics"].items()
-        ])
+        st.table(
+            [
+                {
+                    "Metric": laptop_monitor.METRICS[metric][0],
+                    "Reading": item["value"],
+                    "Unit": laptop_monitor.METRICS[metric][1],
+                    "Limit": item["limit"],
+                    "Alert when": laptop_monitor.METRICS[metric][2],
+                    "Sustained seconds": item["duration"],
+                    "Status": item["status"],
+                }
+                for metric, item in snapshot["metrics"].items()
+            ]
+        )
 
     live()
